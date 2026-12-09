@@ -3,6 +3,7 @@ import unittest
 from diarization_utils import (
     can_cluster_embedding_count,
     validate_cluster_count,
+    validate_known_speaker_embeddings,
     validate_similarity_threshold,
 )
 
@@ -39,6 +40,16 @@ class SimilarityThresholdTests(unittest.TestCase):
         for value in (float("nan"), float("inf"), -1.01, 1.01, True, "0.7"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 validate_similarity_threshold(value)
+
+
+class KnownSpeakerEmbeddingTests(unittest.TestCase):
+    def test_requires_at_least_one_loaded_reference(self):
+        with self.assertRaisesRegex(ValueError, "at least one known-speaker embedding"):
+            validate_known_speaker_embeddings({})
+
+    def test_preserves_nonempty_reference_mapping(self):
+        embeddings = {"speaker_A": [0.1, 0.2]}
+        self.assertIs(validate_known_speaker_embeddings(embeddings), embeddings)
 
 
 if __name__ == "__main__":

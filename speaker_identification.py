@@ -31,6 +31,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 from diarization_utils import (
     can_cluster_embedding_count,
     validate_cluster_count,
+    validate_known_speaker_embeddings,
     validate_similarity_threshold,
 )
 import os
@@ -252,6 +253,7 @@ def assign_speaker_labels(cluster_avg_embeddings, known_speaker_embeddings, simi
 def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_clusters=3, whisper_model_name="base", similarity_threshold=0.7):
     """Run the complete speaker diarization and identification pipeline."""
     validate_cluster_count(n_clusters)
+    validate_known_speaker_embeddings(known_speaker_embeddings)
     similarity_threshold = validate_similarity_threshold(similarity_threshold)
     print("\n" + "="*50)
     print(f"Processing audio file: {audio_file}")

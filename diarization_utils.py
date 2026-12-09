@@ -28,3 +28,10 @@ def validate_similarity_threshold(threshold):
     ):
         raise ValueError("similarity_threshold must be a finite number from -1 to 1")
     return float(threshold)
+
+
+def validate_known_speaker_embeddings(embeddings):
+    """Require at least one successfully loaded speaker reference."""
+    if not embeddings:
+        raise ValueError("at least one known-speaker embedding must be loaded")
+    return embeddings
