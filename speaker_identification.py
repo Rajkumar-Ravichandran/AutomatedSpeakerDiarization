@@ -357,13 +357,18 @@ def main():
 
     # Step 5: Infer targeted insights
 
-    # Calculate average cosine similarity score for clean audio
-    avg_sim_clean = sum(similarity_scores_clean.values()) / len(similarity_scores_clean)
-    print(f"\n Average cosine similarity score for clean audio: {avg_sim_clean:.3f}")
+    # Calculate average cosine similarity scores when at least one cluster was produced.
+    if similarity_scores_clean:
+        avg_sim_clean = sum(similarity_scores_clean.values()) / len(similarity_scores_clean)
+        print(f"\n Average cosine similarity score for clean audio: {avg_sim_clean:.3f}")
+    else:
+        print("\n Average cosine similarity score for clean audio: unavailable (no clusters)")
 
-    # Calculate average cosine similarity score for noisy audio
-    avg_sim_noisy = sum(similarity_scores_noisy.values()) / len(similarity_scores_noisy)
-    print(f"\n Average cosine similarity score for noisy audio: {avg_sim_noisy:.3f}")
+    if similarity_scores_noisy:
+        avg_sim_noisy = sum(similarity_scores_noisy.values()) / len(similarity_scores_noisy)
+        print(f"\n Average cosine similarity score for noisy audio: {avg_sim_noisy:.3f}")
+    else:
+        print("\n Average cosine similarity score for noisy audio: unavailable (no clusters)")
 
     # Count clusters in clean sample that meet/exceed threshold of 0.7
     reliable_clean = sum(1 for score in similarity_scores_clean.values() if score >= 0.7)
@@ -373,13 +378,19 @@ def main():
     reliable_noisy = sum(1 for score in similarity_scores_noisy.values() if score >= 0.7)
     print(f"\n Clusters in noisy sample with similarity >= 0.7: {reliable_noisy}")
 
-    # Calculate percentage increase in segments from clean to noisy
-    pct_increase = ((n_segments_noisy - n_segments_clean) / n_segments_clean) * 100
-    print(f"\n Percentage increase in segments from clean to noisy: {pct_increase:.2f}%")
+    # Calculate percentage increase only when a clean transcript provides a baseline.
+    if n_segments_clean:
+        pct_increase = ((n_segments_noisy - n_segments_clean) / n_segments_clean) * 100
+        print(f"\n Percentage increase in segments from clean to noisy: {pct_increase:.2f}%")
+    else:
+        print("\n Percentage increase in segments from clean to noisy: unavailable (no clean segments)")
 
-    # Calculate total duration for clean sample
-    total_duration_clean = sum(df_clean["End_Seconds"] - df_clean["Start_Seconds"])
-    print(f"\n Total duration (seconds) for clean sample: {total_duration_clean:.2f}")
+    # Calculate duration only when diarization produced annotated segments.
+    if not df_clean.empty:
+        total_duration_clean = sum(df_clean["End_Seconds"] - df_clean["Start_Seconds"])
+        print(f"\n Total duration (seconds) for clean sample: {total_duration_clean:.2f}")
+    else:
+        print("\n Total duration for clean sample: unavailable (no annotated segments)")
 
     # Check which cluster would be assigned at threshold 0.65
     print("\n Checking which cluster would be assigned at threshold 0.65 but not at 0.7:")
@@ -387,11 +398,16 @@ def main():
         if 0.65 <= score < 0.7:
             print(f"Cluster {cluster_id} has score {score:.3f}")
 
-    # Find highest confidence cluster in clean sample
-    max_cluster_clean = max(similarity_scores_clean.items(), key=lambda x: x[1])
-    cluster_id, max_score = max_cluster_clean
-    speaker_label = next((k for k, v in df_clean.groupby("Cluster")["Speaker_ID"].first().items() if k == cluster_id), None)
-    print(f"\n Highest confidence cluster in clean sample: Cluster {cluster_id} → {speaker_label} with score {max_score:.3f}")
+    # Find the highest confidence cluster only when clean clusters were produced.
+    if similarity_scores_clean:
+        cluster_id, max_score = max(similarity_scores_clean.items(), key=lambda item: item[1])
+        speaker_label = df_clean.groupby("Cluster")["Speaker_ID"].first().get(cluster_id)
+        print(
+            f"\n Highest confidence cluster in clean sample: Cluster {cluster_id} "
+            f"→ {speaker_label} with score {max_score:.3f}"
+        )
+    else:
+        print("\n Highest confidence cluster in clean sample: unavailable (no clusters)")
 
 
 if __name__ == "__main__":
