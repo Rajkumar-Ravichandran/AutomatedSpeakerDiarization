@@ -28,6 +28,7 @@ from pyannote.core import Segment
 from speechbrain.pretrained import EncoderClassifier
 from sklearn.cluster import KMeans
 from sklearn.metrics.pairwise import cosine_similarity
+from diarization_utils import can_cluster_embedding_count
 import os
 import traceback
 
@@ -257,8 +258,8 @@ def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_cluste
         audio_file, segments, embedding_model, return_indices=True
     )
 
-    # Step 3: Cluster embeddings
-    if len(embeddings) > 0:
+    # Step 3: Cluster only when enough embeddings exist for the requested speakers.
+    if can_cluster_embedding_count(len(embeddings), n_clusters):
         labels, centroids = cluster_embeddings(embeddings, n_clusters)
 
         # Step 4: Compute average embeddings per cluster
@@ -302,7 +303,10 @@ def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_cluste
 
         return df, len(segments), centroids, similarity_scores
     else:
-        print("No embeddings were extracted. Pipeline cannot continue.")
+        print(
+            f"Only {len(embeddings)} valid embeddings are available for "
+            f"{n_clusters} requested clusters. Pipeline cannot continue."
+        )
         return pd.DataFrame(), len(segments), None, {}
 
 def main():
