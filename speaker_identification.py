@@ -28,7 +28,11 @@ from pyannote.core import Segment
 from speechbrain.pretrained import EncoderClassifier
 from sklearn.cluster import KMeans
 from sklearn.metrics.pairwise import cosine_similarity
-from diarization_utils import can_cluster_embedding_count, validate_cluster_count
+from diarization_utils import (
+    can_cluster_embedding_count,
+    validate_cluster_count,
+    validate_similarity_threshold,
+)
 import os
 import traceback
 
@@ -208,6 +212,7 @@ def load_known_speaker_embeddings(known_speaker_files, embedding_model):
 
 def assign_speaker_labels(cluster_avg_embeddings, known_speaker_embeddings, similarity_threshold=0.7):
     """Assign speaker labels to clusters based on similarity to known speakers."""
+    similarity_threshold = validate_similarity_threshold(similarity_threshold)
     # Initialize dictionary for speaker assignments
     speaker_assignments = {}
 
@@ -216,7 +221,7 @@ def assign_speaker_labels(cluster_avg_embeddings, known_speaker_embeddings, simi
 
     # For each cluster, find the best matching known speaker
     for cluster_id, avg_emb in cluster_avg_embeddings.items():
-        best_score = -1
+        best_score = float("-inf")
         best_speaker = None
 
         # Compare with each known speaker
@@ -247,6 +252,7 @@ def assign_speaker_labels(cluster_avg_embeddings, known_speaker_embeddings, simi
 def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_clusters=3, whisper_model_name="base", similarity_threshold=0.7):
     """Run the complete speaker diarization and identification pipeline."""
     validate_cluster_count(n_clusters)
+    similarity_threshold = validate_similarity_threshold(similarity_threshold)
     print("\n" + "="*50)
     print(f"Processing audio file: {audio_file}")
     print("="*50)

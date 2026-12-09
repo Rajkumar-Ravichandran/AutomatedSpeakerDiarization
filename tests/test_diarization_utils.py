@@ -1,6 +1,10 @@
 import unittest
 
-from diarization_utils import can_cluster_embedding_count, validate_cluster_count
+from diarization_utils import (
+    can_cluster_embedding_count,
+    validate_cluster_count,
+    validate_similarity_threshold,
+)
 
 
 class ClusterInputTests(unittest.TestCase):
@@ -23,6 +27,18 @@ class ClusterInputTests(unittest.TestCase):
             with self.subTest(embedding_count=embedding_count, n_clusters=n_clusters):
                 with self.assertRaises(ValueError):
                     can_cluster_embedding_count(embedding_count, n_clusters)
+
+
+class SimilarityThresholdTests(unittest.TestCase):
+    def test_accepts_cosine_similarity_range(self):
+        self.assertEqual(validate_similarity_threshold(-1), -1.0)
+        self.assertEqual(validate_similarity_threshold(0.7), 0.7)
+        self.assertEqual(validate_similarity_threshold(1), 1.0)
+
+    def test_rejects_nonfinite_or_out_of_range_values(self):
+        for value in (float("nan"), float("inf"), -1.01, 1.01, True, "0.7"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                validate_similarity_threshold(value)
 
 
 if __name__ == "__main__":
