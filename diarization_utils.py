@@ -1,6 +1,9 @@
 """Small input checks for the diarization pipeline."""
 
 import math
+from collections.abc import Mapping
+
+import numpy as np
 
 
 def validate_cluster_count(n_clusters):
@@ -31,7 +34,23 @@ def validate_similarity_threshold(threshold):
 
 
 def validate_known_speaker_embeddings(embeddings):
-    """Require at least one successfully loaded speaker reference."""
-    if not embeddings:
+    """Require finite, non-zero 1D reference vectors of a shared dimension."""
+    if not isinstance(embeddings, Mapping) or not embeddings:
         raise ValueError("at least one known-speaker embedding must be loaded")
+    expected_dimension = None
+    for speaker, embedding in embeddings.items():
+        try:
+            vector = np.asarray(embedding, dtype=float)
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"embedding for {speaker!r} must be a numeric vector") from error
+        if vector.ndim != 1 or vector.size == 0:
+            raise ValueError(f"embedding for {speaker!r} must be a non-empty 1D vector")
+        if not np.isfinite(vector).all():
+            raise ValueError(f"embedding for {speaker!r} must contain only finite values")
+        if not np.any(vector):
+            raise ValueError(f"embedding for {speaker!r} must not be all zeros")
+        if expected_dimension is None:
+            expected_dimension = vector.size
+        elif vector.size != expected_dimension:
+            raise ValueError("known-speaker embeddings must all have the same dimension")
     return embeddings

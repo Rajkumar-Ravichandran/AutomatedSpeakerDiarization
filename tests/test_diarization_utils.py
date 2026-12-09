@@ -51,6 +51,19 @@ class KnownSpeakerEmbeddingTests(unittest.TestCase):
         embeddings = {"speaker_A": [0.1, 0.2]}
         self.assertIs(validate_known_speaker_embeddings(embeddings), embeddings)
 
+    def test_rejects_malformed_reference_vectors(self):
+        for embeddings, message in (
+            ({"speaker_A": [[0.1, 0.2]]}, "non-empty 1D vector"),
+            ({"speaker_A": [0.1, float("nan")]}, "finite values"),
+            ({"speaker_A": [0.0, 0.0]}, "all zeros"),
+            (
+                {"speaker_A": [0.1, 0.2], "speaker_B": [0.3]},
+                "same dimension",
+            ),
+        ):
+            with self.subTest(embeddings=embeddings), self.assertRaisesRegex(ValueError, message):
+                validate_known_speaker_embeddings(embeddings)
+
 
 if __name__ == "__main__":
     unittest.main()
