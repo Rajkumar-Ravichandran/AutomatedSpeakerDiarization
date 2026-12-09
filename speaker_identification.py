@@ -134,6 +134,15 @@ def compute_segment_embeddings(audio_file, segments, embedding_model, return_ind
 
 def cluster_embeddings(embeddings, n_clusters):
     """Cluster segment embeddings using KMeans."""
+    if isinstance(n_clusters, bool) or not isinstance(n_clusters, int) or n_clusters <= 0:
+        raise ValueError("n_clusters must be a positive integer")
+    if embeddings.ndim != 2 or embeddings.shape[0] == 0 or embeddings.shape[1] == 0:
+        raise ValueError("embeddings must be a non-empty 2D array")
+    if n_clusters > len(embeddings):
+        raise ValueError("n_clusters cannot exceed the number of segment embeddings")
+    if not np.isfinite(embeddings).all():
+        raise ValueError("embeddings must contain only finite values")
+
     # Initialize KMeans
     clustering = KMeans(n_clusters=n_clusters, random_state=42)
 
@@ -152,7 +161,7 @@ def compute_cluster_averages(embeddings, labels, n_clusters):
     cluster_avg_embeddings = {}
 
     # Calculate average embedding for each cluster
-    for cluster_id in range(n_clusters):
+    for cluster_id in np.unique(labels):
         # Select embeddings belonging to this cluster
         cluster_embeddings = embeddings[labels == cluster_id]
 
