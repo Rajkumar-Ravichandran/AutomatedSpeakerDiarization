@@ -101,20 +101,26 @@ def extract_segment_embedding(audio_file, segment, total_duration, embedding_mod
         traceback.print_exc()
         return None
 
-def compute_segment_embeddings(audio_file, segments, embedding_model):
-    """Compute embeddings for all segments in the audio file."""
+def compute_segment_embeddings(audio_file, segments, embedding_model, return_indices=False):
+    """Compute segment embeddings, optionally returning their source segment indices.
+
+    Failed crops are omitted from the embedding matrix. Callers that align embeddings back to
+    transcript segments can request the retained indices to avoid shifting speaker labels.
+    """
     # Load audio to get total duration
     waveform, sample_rate = librosa.load(audio_file, sr=16000, mono=True)
     duration = librosa.get_duration(y=waveform, sr=sample_rate)
 
     # Initialize list to store embeddings
     embeddings = []
+    valid_indices = []
 
     # Process each segment
-    for segment in segments:
+    for index, segment in enumerate(segments):
         embedding = extract_segment_embedding(audio_file, segment, duration, embedding_model)
         if embedding is not None:
             embeddings.append(embedding)
+            valid_indices.append(index)
 
     # Stack embeddings into a 2D array
     if embeddings:
@@ -122,6 +128,8 @@ def compute_segment_embeddings(audio_file, segments, embedding_model):
     else:
         embeddings = np.array([])
 
+    if return_indices:
+        return embeddings, duration, valid_indices
     return embeddings, duration
 
 def cluster_embeddings(embeddings, n_clusters):
@@ -236,7 +244,9 @@ def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_cluste
     segments = transcribe_audio(audio_file, model_name=whisper_model_name)
 
     # Step 2: Compute segment embeddings
-    embeddings, duration = compute_segment_embeddings(audio_file, segments, embedding_model)
+    embeddings, duration, segment_indices = compute_segment_embeddings(
+        audio_file, segments, embedding_model, return_indices=True
+    )
 
     # Step 3: Cluster embeddings
     if len(embeddings) > 0:
@@ -254,20 +264,20 @@ def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_cluste
 
         # Step 6: Annotate segments with cluster and speaker ID
         results = []
-        for i, segment in enumerate(segments):
-            if i < len(labels):  # Ensure we have a label for this segment
-                cluster_id = int(labels[i])
-                speaker_id = speaker_assignments[cluster_id]
+        for embedding_index, segment_index in enumerate(segment_indices):
+            segment = segments[segment_index]
+            cluster_id = int(labels[embedding_index])
+            speaker_id = speaker_assignments[cluster_id]
 
-                results.append({
-                    "Start": convert_time(segment['start']),
-                    "End": convert_time(segment['end']),
-                    "Start_Seconds": segment['start'],
-                    "End_Seconds": segment['end'],
-                    "Text": segment['text'],
-                    "Cluster": cluster_id,
-                    "Speaker_ID": speaker_id
-                })
+            results.append({
+                "Start": convert_time(segment['start']),
+                "End": convert_time(segment['end']),
+                "Start_Seconds": segment['start'],
+                "End_Seconds": segment['end'],
+                "Text": segment['text'],
+                "Cluster": cluster_id,
+                "Speaker_ID": speaker_id
+            })
 
         # Create DataFrame from results
         df = pd.DataFrame(results)
