@@ -30,6 +30,7 @@ from sklearn.cluster import KMeans
 from sklearn.metrics.pairwise import cosine_similarity
 from diarization_utils import (
     can_cluster_embedding_count,
+    speaker_label_from_path,
     validate_cluster_count,
     validate_known_speaker_embeddings,
     validate_similarity_threshold,
@@ -188,7 +189,7 @@ def load_known_speaker_embeddings(known_speaker_files, embedding_model):
     for file in known_speaker_files:
         try:
             # Extract speaker label from filename
-            speaker_label = os.path.basename(file).split('.')[0]
+            speaker_label = speaker_label_from_path(file)
 
             # Load audio file with librosa
             waveform, sample_rate = librosa.load(file, sr=16000, mono=True)

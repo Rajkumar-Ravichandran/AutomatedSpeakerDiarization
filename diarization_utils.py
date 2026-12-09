@@ -2,8 +2,14 @@
 
 import math
 from collections.abc import Mapping
+from pathlib import Path
 
 import numpy as np
+
+
+def speaker_label_from_path(path):
+    """Derive a speaker label from a recording filename without truncating dotted names."""
+    return Path(path).stem
 
 
 def validate_cluster_count(n_clusters):

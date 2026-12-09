@@ -2,10 +2,17 @@ import unittest
 
 from diarization_utils import (
     can_cluster_embedding_count,
+    speaker_label_from_path,
     validate_cluster_count,
     validate_known_speaker_embeddings,
     validate_similarity_threshold,
 )
+
+
+class SpeakerLabelTests(unittest.TestCase):
+    def test_removes_only_the_last_filename_extension(self):
+        self.assertEqual(speaker_label_from_path("/recordings/john.doe.wav"), "john.doe")
+        self.assertEqual(speaker_label_from_path("speaker_A.wav"), "speaker_A")
 
 
 class ClusterInputTests(unittest.TestCase):
