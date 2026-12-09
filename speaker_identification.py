@@ -286,89 +286,94 @@ def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_cluste
         print("No embeddings were extracted. Pipeline cannot continue.")
         return pd.DataFrame(), len(segments), None, {}
 
-# Step 4: Load models and process audio files
+def main():
+    # Step 4: Load models and process audio files
 
-# Set device to CPU
-device = "cpu"
+    # Set device to CPU
+    device = "cpu"
 
-# Load speaker embedding model
-print("Loading speaker embedding model...")
-embedding_model = EncoderClassifier.from_hparams(
-    source="speechbrain/spkrec-ecapa-voxceleb",
-    savedir="pretrained_models/spkrec-ecapa-voxceleb",
-    run_opts={"device": device}
-)
+    # Load speaker embedding model
+    print("Loading speaker embedding model...")
+    embedding_model = EncoderClassifier.from_hparams(
+        source="speechbrain/spkrec-ecapa-voxceleb",
+        savedir="pretrained_models/spkrec-ecapa-voxceleb",
+        run_opts={"device": device}
+    )
 
-# Download and extract audio files if needed
-# !wget https://drive.google.com/file/d/1ZcSTNF43seMPo0nF8sdXY5922Luc2bqn/view?usp=sharing -O wavs.tar.gz
-# !tar -xvf wavs.tar.gz
+    # Download and extract audio files if needed
+    # !wget https://drive.google.com/file/d/1ZcSTNF43seMPo0nF8sdXY5922Luc2bqn/view?usp=sharing -O wavs.tar.gz
+    # !tar -xvf wavs.tar.gz
 
-# Load known speaker embeddings
-known_speaker_files = [
-    "speaker_A.wav",
-    "speaker_B.wav",
-    "speaker_C.wav",
-    "speaker_D.wav",
-    "speaker_E.wav"
-]
-known_speaker_embeddings = load_known_speaker_embeddings(known_speaker_files, embedding_model)
+    # Load known speaker embeddings
+    known_speaker_files = [
+        "speaker_A.wav",
+        "speaker_B.wav",
+        "speaker_C.wav",
+        "speaker_D.wav",
+        "speaker_E.wav"
+    ]
+    known_speaker_embeddings = load_known_speaker_embeddings(known_speaker_files, embedding_model)
 
-# Process clean audio sample
-clean_audio = "sample.wav"
-df_clean, n_segments_clean, centroids_clean, similarity_scores_clean = run_pipeline(
-    clean_audio,
-    embedding_model,
-    known_speaker_embeddings,
-    n_clusters=3,
-    whisper_model_name="base",
-    similarity_threshold=0.7
-)
+    # Process clean audio sample
+    clean_audio = "sample.wav"
+    df_clean, n_segments_clean, centroids_clean, similarity_scores_clean = run_pipeline(
+        clean_audio,
+        embedding_model,
+        known_speaker_embeddings,
+        n_clusters=3,
+        whisper_model_name="base",
+        similarity_threshold=0.7
+    )
 
-# Process noisy audio sample
-noisy_audio = "sample_noisy.wav"
-df_noisy, n_segments_noisy, centroids_noisy, similarity_scores_noisy = run_pipeline(
-    noisy_audio,
-    embedding_model,
-    known_speaker_embeddings,
-    n_clusters=3,
-    whisper_model_name="base",
-    similarity_threshold=0.7
-)
+    # Process noisy audio sample
+    noisy_audio = "sample_noisy.wav"
+    df_noisy, n_segments_noisy, centroids_noisy, similarity_scores_noisy = run_pipeline(
+        noisy_audio,
+        embedding_model,
+        known_speaker_embeddings,
+        n_clusters=3,
+        whisper_model_name="base",
+        similarity_threshold=0.7
+    )
 
-# Step 5: Infer targeted insights
+    # Step 5: Infer targeted insights
 
-# Calculate average cosine similarity score for clean audio
-avg_sim_clean = sum(similarity_scores_clean.values()) / len(similarity_scores_clean)
-print(f"\n Average cosine similarity score for clean audio: {avg_sim_clean:.3f}")
+    # Calculate average cosine similarity score for clean audio
+    avg_sim_clean = sum(similarity_scores_clean.values()) / len(similarity_scores_clean)
+    print(f"\n Average cosine similarity score for clean audio: {avg_sim_clean:.3f}")
 
-# Calculate average cosine similarity score for noisy audio
-avg_sim_noisy = sum(similarity_scores_noisy.values()) / len(similarity_scores_noisy)
-print(f"\n Average cosine similarity score for noisy audio: {avg_sim_noisy:.3f}")
+    # Calculate average cosine similarity score for noisy audio
+    avg_sim_noisy = sum(similarity_scores_noisy.values()) / len(similarity_scores_noisy)
+    print(f"\n Average cosine similarity score for noisy audio: {avg_sim_noisy:.3f}")
 
-# Count clusters in clean sample that meet/exceed threshold of 0.7
-reliable_clean = sum(1 for score in similarity_scores_clean.values() if score >= 0.7)
-print(f"\n Clusters in clean sample with similarity >= 0.7: {reliable_clean}")
+    # Count clusters in clean sample that meet/exceed threshold of 0.7
+    reliable_clean = sum(1 for score in similarity_scores_clean.values() if score >= 0.7)
+    print(f"\n Clusters in clean sample with similarity >= 0.7: {reliable_clean}")
 
-# Count clusters in noisy sample that meet/exceed threshold of 0.7
-reliable_noisy = sum(1 for score in similarity_scores_noisy.values() if score >= 0.7)
-print(f"\n Clusters in noisy sample with similarity >= 0.7: {reliable_noisy}")
+    # Count clusters in noisy sample that meet/exceed threshold of 0.7
+    reliable_noisy = sum(1 for score in similarity_scores_noisy.values() if score >= 0.7)
+    print(f"\n Clusters in noisy sample with similarity >= 0.7: {reliable_noisy}")
 
-# Calculate percentage increase in segments from clean to noisy
-pct_increase = ((n_segments_noisy - n_segments_clean) / n_segments_clean) * 100
-print(f"\n Percentage increase in segments from clean to noisy: {pct_increase:.2f}%")
+    # Calculate percentage increase in segments from clean to noisy
+    pct_increase = ((n_segments_noisy - n_segments_clean) / n_segments_clean) * 100
+    print(f"\n Percentage increase in segments from clean to noisy: {pct_increase:.2f}%")
 
-# Calculate total duration for clean sample
-total_duration_clean = sum(df_clean["End_Seconds"] - df_clean["Start_Seconds"])
-print(f"\n Total duration (seconds) for clean sample: {total_duration_clean:.2f}")
+    # Calculate total duration for clean sample
+    total_duration_clean = sum(df_clean["End_Seconds"] - df_clean["Start_Seconds"])
+    print(f"\n Total duration (seconds) for clean sample: {total_duration_clean:.2f}")
 
-# Check which cluster would be assigned at threshold 0.65
-print("\n Checking which cluster would be assigned at threshold 0.65 but not at 0.7:")
-for cluster_id, score in similarity_scores_noisy.items():
-    if 0.65 <= score < 0.7:
-        print(f"Cluster {cluster_id} has score {score:.3f}")
+    # Check which cluster would be assigned at threshold 0.65
+    print("\n Checking which cluster would be assigned at threshold 0.65 but not at 0.7:")
+    for cluster_id, score in similarity_scores_noisy.items():
+        if 0.65 <= score < 0.7:
+            print(f"Cluster {cluster_id} has score {score:.3f}")
 
-# Find highest confidence cluster in clean sample
-max_cluster_clean = max(similarity_scores_clean.items(), key=lambda x: x[1])
-cluster_id, max_score = max_cluster_clean
-speaker_label = next((k for k, v in df_clean.groupby("Cluster")["Speaker_ID"].first().items() if k == cluster_id), None)
-print(f"\n Highest confidence cluster in clean sample: Cluster {cluster_id} → {speaker_label} with score {max_score:.3f}")
+    # Find highest confidence cluster in clean sample
+    max_cluster_clean = max(similarity_scores_clean.items(), key=lambda x: x[1])
+    cluster_id, max_score = max_cluster_clean
+    speaker_label = next((k for k, v in df_clean.groupby("Cluster")["Speaker_ID"].first().items() if k == cluster_id), None)
+    print(f"\n Highest confidence cluster in clean sample: Cluster {cluster_id} → {speaker_label} with score {max_score:.3f}")
+
+
+if __name__ == "__main__":
+    main()

@@ -71,3 +71,13 @@ print(f"Percentage increase in segments from clean to noisy: {pct_increase:.2f}%
 This project is open-source and free to use under the MIT License.
 
 
+
+## Run the example pipeline
+
+Place `sample.wav`, `sample_noisy.wav`, and the known speaker recordings (`speaker_A.wav` through `speaker_E.wav`) in the project directory, then run:
+
+```bash
+python speaker_identification.py
+```
+
+Importing `speaker_identification` defines the pipeline helpers without downloading models or processing audio. The example run downloads the SpeechBrain model on first use.
