@@ -58,6 +58,15 @@ class KnownSpeakerEmbeddingTests(unittest.TestCase):
         embeddings = {"speaker_A": [0.1, 0.2]}
         self.assertIs(validate_known_speaker_embeddings(embeddings), embeddings)
 
+    def test_checks_dimensions_against_current_embedding_model(self):
+        embeddings = {"speaker_A": [0.1, 0.2], "speaker_B": [0.3, 0.4]}
+
+        self.assertIs(validate_known_speaker_embeddings(embeddings, 2), embeddings)
+        with self.assertRaisesRegex(ValueError, "must have dimension 3"):
+            validate_known_speaker_embeddings(embeddings, 3)
+        with self.assertRaisesRegex(ValueError, "expected_dimension must be a positive integer"):
+            validate_known_speaker_embeddings(embeddings, True)
+
     def test_rejects_malformed_reference_vectors(self):
         for embeddings, message in (
             ({"speaker_A": [[0.1, 0.2]]}, "non-empty 1D vector"),
