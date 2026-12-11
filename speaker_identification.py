@@ -270,6 +270,9 @@ def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_cluste
 
     # Step 3: Cluster only when enough embeddings exist for the requested speakers.
     if can_cluster_embedding_count(len(embeddings), n_clusters):
+        validate_known_speaker_embeddings(
+            known_speaker_embeddings, expected_dimension=embeddings.shape[1]
+        )
         labels, centroids = cluster_embeddings(embeddings, n_clusters)
 
         # Step 4: Compute average embeddings per cluster
