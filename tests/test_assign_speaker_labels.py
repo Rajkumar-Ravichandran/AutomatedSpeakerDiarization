@@ -1,0 +1,74 @@
+import importlib.util
+import sys
+import unittest
+from types import ModuleType
+from unittest.mock import patch
+
+import numpy as np
+
+
+def load_assign_speaker_labels():
+    """Load the helper while stubbing unrelated, optional pipeline dependencies."""
+    def module(name, **attributes):
+        result = ModuleType(name)
+        result.__dict__.update(attributes)
+        return result
+
+    def cosine_similarity(left, right):
+        left_norm = np.linalg.norm(left, axis=1, keepdims=True)
+        right_norm = np.linalg.norm(right, axis=1, keepdims=True)
+        return (left / left_norm) @ (right / right_norm).T
+
+    pyannote = module("pyannote")
+    pyannote.__path__ = []
+    speechbrain = module("speechbrain")
+    speechbrain.__path__ = []
+    sklearn = module("sklearn")
+    sklearn.__path__ = []
+    sklearn_cluster = module("sklearn.cluster", KMeans=object)
+    sklearn_metrics = module("sklearn.metrics")
+    sklearn_metrics.__path__ = []
+    fake_modules = {
+        "librosa": module("librosa"),
+        "soundfile": module("soundfile"),
+        "faster_whisper": module("faster_whisper", WhisperModel=object),
+        "pyannote": pyannote,
+        "pyannote.audio": module("pyannote.audio", Audio=object),
+        "pyannote.core": module("pyannote.core", Segment=object),
+        "speechbrain": speechbrain,
+        "speechbrain.pretrained": module("speechbrain.pretrained", EncoderClassifier=object),
+        "sklearn": sklearn,
+        "sklearn.cluster": sklearn_cluster,
+        "sklearn.metrics": sklearn_metrics,
+        "sklearn.metrics.pairwise": module(
+            "sklearn.metrics.pairwise", cosine_similarity=cosine_similarity
+        ),
+    }
+    spec = importlib.util.spec_from_file_location(
+        "speaker_identification_under_test", "speaker_identification.py"
+    )
+    loaded_module = importlib.util.module_from_spec(spec)
+    with patch.dict(sys.modules, fake_modules):
+        spec.loader.exec_module(loaded_module)
+    return loaded_module.assign_speaker_labels
+
+
+class AssignSpeakerLabelsTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.assign_speaker_labels = staticmethod(load_assign_speaker_labels())
+
+    def test_rejects_empty_known_speaker_references(self):
+        with self.assertRaisesRegex(ValueError, "at least one known-speaker embedding"):
+            self.assign_speaker_labels({0: np.array([1.0, 0.0])}, {})
+
+    def test_rejects_reference_with_wrong_dimension(self):
+        with self.assertRaisesRegex(ValueError, "must have dimension 2"):
+            self.assign_speaker_labels(
+                {0: np.array([1.0, 0.0])},
+                {"speaker_A": np.array([1.0, 0.0, 0.0])},
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
