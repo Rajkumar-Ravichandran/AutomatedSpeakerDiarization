@@ -65,6 +65,16 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at least one known-speaker embedding"):
             self.assign_speaker_labels({0: np.array([1.0, 0.0])}, {})
 
+    def test_result_timestamps_preserve_subsecond_alignment(self):
+        rows = self.pipeline.build_segment_results(
+            [{"start": 0.24, "end": 1.76, "text": "precisely timed"}], {}, {}
+        )
+
+        self.assertEqual(rows[0]["Start"], "0:00:00.240000")
+        self.assertEqual(rows[0]["End"], "0:00:01.760000")
+        self.assertEqual(rows[0]["Start_Seconds"], 0.24)
+        self.assertEqual(rows[0]["End_Seconds"], 1.76)
+
     def test_rejects_reference_with_wrong_dimension(self):
         with self.assertRaisesRegex(ValueError, "must have dimension 2"):
             self.assign_speaker_labels(
