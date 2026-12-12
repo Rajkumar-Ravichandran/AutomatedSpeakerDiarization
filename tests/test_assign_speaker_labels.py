@@ -30,6 +30,7 @@ def load_assign_speaker_labels():
     sklearn_metrics.__path__ = []
     fake_modules = {
         "librosa": module("librosa"),
+        "pandas": module("pandas", DataFrame=object),
         "soundfile": module("soundfile"),
         "faster_whisper": module("faster_whisper", WhisperModel=object),
         "pyannote": pyannote,
