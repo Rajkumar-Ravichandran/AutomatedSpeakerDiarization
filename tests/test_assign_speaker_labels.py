@@ -71,6 +71,15 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
                 {"speaker_A": np.array([1.0, 0.0, 0.0])},
             )
 
+    def test_accepts_list_valued_known_speaker_embeddings(self):
+        assignments, scores = self.assign_speaker_labels(
+            {0: np.array([1.0, 0.0])},
+            {"speaker_A": [1.0, 0.0], "speaker_B": [0.0, 1.0]},
+        )
+
+        self.assertEqual(assignments, {0: "speaker_A"})
+        self.assertEqual(scores, {0: 1.0})
+
 
 if __name__ == "__main__":
     unittest.main()

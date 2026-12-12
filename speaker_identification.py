@@ -237,7 +237,7 @@ def assign_speaker_labels(cluster_avg_embeddings, known_speaker_embeddings, simi
         for speaker, known_emb in known_speaker_embeddings.items():
             # Reshape embeddings for cosine_similarity
             avg_emb_reshaped = avg_emb.reshape(1, -1)
-            known_emb_reshaped = known_emb.reshape(1, -1)
+            known_emb_reshaped = np.asarray(known_emb, dtype=float).reshape(1, -1)
 
             # Calculate cosine similarity
             similarity = cosine_similarity(avg_emb_reshaped, known_emb_reshaped)[0][0]
