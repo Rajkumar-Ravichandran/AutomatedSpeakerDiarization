@@ -42,8 +42,8 @@ import traceback
 # Step 3: Define helper functions
 
 def convert_time(secs):
-    """Convert seconds to hh:mm:ss format."""
-    return str(timedelta(seconds=round(secs)))
+    """Convert seconds to a timestamp string without discarding subsecond precision."""
+    return str(timedelta(seconds=secs))
 
 def build_segment_results(segments, segment_clusters, speaker_assignments):
     """Keep every transcript segment, including those without a usable embedding."""
