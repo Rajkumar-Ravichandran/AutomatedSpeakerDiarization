@@ -215,6 +215,12 @@ def load_known_speaker_embeddings(known_speaker_files, embedding_model):
 def assign_speaker_labels(cluster_avg_embeddings, known_speaker_embeddings, similarity_threshold=0.7):
     """Assign speaker labels to clusters based on similarity to known speakers."""
     similarity_threshold = validate_similarity_threshold(similarity_threshold)
+    expected_dimension = None
+    if cluster_avg_embeddings:
+        expected_dimension = next(iter(cluster_avg_embeddings.values())).size
+    validate_known_speaker_embeddings(
+        known_speaker_embeddings, expected_dimension=expected_dimension
+    )
     # Initialize dictionary for speaker assignments
     speaker_assignments = {}
 
