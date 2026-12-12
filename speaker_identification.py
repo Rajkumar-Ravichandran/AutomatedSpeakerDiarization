@@ -216,6 +216,12 @@ def load_known_speaker_embeddings(known_speaker_files, embedding_model):
 def assign_speaker_labels(cluster_avg_embeddings, known_speaker_embeddings, similarity_threshold=0.7):
     """Assign speaker labels to clusters based on similarity to known speakers."""
     similarity_threshold = validate_similarity_threshold(similarity_threshold)
+    expected_dimension = None
+    if cluster_avg_embeddings:
+        expected_dimension = next(iter(cluster_avg_embeddings.values())).size
+    validate_known_speaker_embeddings(
+        known_speaker_embeddings, expected_dimension=expected_dimension
+    )
     # Initialize dictionary for speaker assignments
     speaker_assignments = {}
 
@@ -271,6 +277,9 @@ def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_cluste
 
     # Step 3: Cluster only when enough embeddings exist for the requested speakers.
     if can_cluster_embedding_count(len(embeddings), n_clusters):
+        validate_known_speaker_embeddings(
+            known_speaker_embeddings, expected_dimension=embeddings.shape[1]
+        )
         labels, centroids = cluster_embeddings(embeddings, n_clusters)
 
         # Step 4: Compute average embeddings per cluster

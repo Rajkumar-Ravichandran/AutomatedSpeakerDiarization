@@ -54,11 +54,17 @@ def compare_durations(clean_seconds, noisy_seconds):
     return difference, percentage
 
 
-def validate_known_speaker_embeddings(embeddings):
+def validate_known_speaker_embeddings(embeddings, expected_dimension=None):
     """Require finite, non-zero 1D reference vectors of a shared dimension."""
     if not isinstance(embeddings, Mapping) or not embeddings:
         raise ValueError("at least one known-speaker embedding must be loaded")
-    expected_dimension = None
+    if expected_dimension is not None and (
+        isinstance(expected_dimension, bool)
+        or not isinstance(expected_dimension, int)
+        or expected_dimension <= 0
+    ):
+        raise ValueError("expected_dimension must be a positive integer")
+    vector_dimension = None
     for speaker, embedding in embeddings.items():
         try:
             vector = np.asarray(embedding, dtype=float)
@@ -70,8 +76,10 @@ def validate_known_speaker_embeddings(embeddings):
             raise ValueError(f"embedding for {speaker!r} must contain only finite values")
         if not np.any(vector):
             raise ValueError(f"embedding for {speaker!r} must not be all zeros")
-        if expected_dimension is None:
-            expected_dimension = vector.size
-        elif vector.size != expected_dimension:
+        if vector_dimension is None:
+            vector_dimension = vector.size
+        elif vector.size != vector_dimension:
             raise ValueError("known-speaker embeddings must all have the same dimension")
+        if expected_dimension is not None and vector.size != expected_dimension:
+            raise ValueError(f"embedding for {speaker!r} must have dimension {expected_dimension}")
     return embeddings
