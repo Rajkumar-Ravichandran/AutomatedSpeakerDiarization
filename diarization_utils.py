@@ -12,6 +12,24 @@ def speaker_label_from_path(path):
     return Path(path).stem
 
 
+def speaker_labels_from_paths(paths):
+    """Derive unique speaker labels for reference recordings or reject collisions."""
+    labels = [speaker_label_from_path(path) for path in paths]
+    seen = set()
+    duplicates = set()
+    for label in labels:
+        if label in seen:
+            duplicates.add(label)
+        seen.add(label)
+    if duplicates:
+        duplicate_names = ", ".join(repr(label) for label in sorted(duplicates))
+        raise ValueError(
+            "known-speaker recording filenames produce duplicate labels: "
+            f"{duplicate_names}"
+        )
+    return labels
+
+
 def validate_cluster_count(n_clusters):
     """Validate and return a positive integer cluster count."""
     if isinstance(n_clusters, bool) or not isinstance(n_clusters, int) or n_clusters <= 0:

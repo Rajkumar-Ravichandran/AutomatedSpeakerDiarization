@@ -31,7 +31,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 from diarization_utils import (
     can_cluster_embedding_count,
     compare_durations,
-    speaker_label_from_path,
+    speaker_labels_from_paths,
     validate_cluster_count,
     validate_known_speaker_embeddings,
     validate_similarity_threshold,
@@ -185,13 +185,12 @@ def load_known_speaker_embeddings(known_speaker_files, embedding_model):
     """Load and compute embeddings for known speakers."""
     # Initialize dictionary for known speaker embeddings
     known_speaker_embeddings = {}
+    known_speaker_files = list(known_speaker_files)
+    speaker_labels = speaker_labels_from_paths(known_speaker_files)
 
     # Process each known speaker file
-    for file in known_speaker_files:
+    for file, speaker_label in zip(known_speaker_files, speaker_labels):
         try:
-            # Extract speaker label from filename
-            speaker_label = speaker_label_from_path(file)
-
             # Load audio file with librosa
             waveform, sample_rate = librosa.load(file, sr=16000, mono=True)
 

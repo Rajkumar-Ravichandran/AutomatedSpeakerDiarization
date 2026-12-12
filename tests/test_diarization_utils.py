@@ -4,6 +4,7 @@ from diarization_utils import (
     can_cluster_embedding_count,
     compare_durations,
     speaker_label_from_path,
+    speaker_labels_from_paths,
     validate_cluster_count,
     validate_known_speaker_embeddings,
     validate_similarity_threshold,
@@ -29,6 +30,16 @@ class SpeakerLabelTests(unittest.TestCase):
     def test_removes_only_the_last_filename_extension(self):
         self.assertEqual(speaker_label_from_path("/recordings/john.doe.wav"), "john.doe")
         self.assertEqual(speaker_label_from_path("speaker_A.wav"), "speaker_A")
+
+    def test_rejects_reference_files_that_would_overwrite_a_speaker(self):
+        with self.assertRaisesRegex(ValueError, "duplicate labels: 'alice'"):
+            speaker_labels_from_paths(("/clean/alice.wav", "/noisy/alice.mp3"))
+
+    def test_returns_labels_for_distinct_speakers(self):
+        self.assertEqual(
+            speaker_labels_from_paths(("/recordings/alice.wav", "/recordings/bob.wav")),
+            ["alice", "bob"],
+        )
 
 
 class ClusterInputTests(unittest.TestCase):
