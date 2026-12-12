@@ -45,6 +45,22 @@ def convert_time(secs):
     """Convert seconds to hh:mm:ss format."""
     return str(timedelta(seconds=round(secs)))
 
+def build_segment_results(segments, segment_clusters, speaker_assignments):
+    """Keep every transcript segment, including those without a usable embedding."""
+    results = []
+    for segment_index, segment in enumerate(segments):
+        cluster_id = segment_clusters.get(segment_index)
+        results.append({
+            "Start": convert_time(segment['start']),
+            "End": convert_time(segment['end']),
+            "Start_Seconds": segment['start'],
+            "End_Seconds": segment['end'],
+            "Text": segment['text'],
+            "Cluster": cluster_id,
+            "Speaker_ID": speaker_assignments.get(cluster_id, "Unknown"),
+        })
+    return results
+
 def transcribe_audio(audio_file, model_name="base", language="en", beam_size=5, best_of=5):
     """Transcribe audio using Whisper model and return segments."""
     print(f"Transcribing {audio_file} with Whisper {model_name} model...")
@@ -291,22 +307,13 @@ def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_cluste
             similarity_threshold
         )
 
-        # Step 6: Annotate segments with cluster and speaker ID
-        results = []
-        for embedding_index, segment_index in enumerate(segment_indices):
-            segment = segments[segment_index]
-            cluster_id = int(labels[embedding_index])
-            speaker_id = speaker_assignments[cluster_id]
-
-            results.append({
-                "Start": convert_time(segment['start']),
-                "End": convert_time(segment['end']),
-                "Start_Seconds": segment['start'],
-                "End_Seconds": segment['end'],
-                "Text": segment['text'],
-                "Cluster": cluster_id,
-                "Speaker_ID": speaker_id
-            })
+        # Step 6: Annotate every transcript segment. Segments whose embedding
+        # extraction failed remain visible as unassigned instead of disappearing.
+        segment_clusters = {
+            segment_index: int(labels[embedding_index])
+            for embedding_index, segment_index in enumerate(segment_indices)
+        }
+        results = build_segment_results(segments, segment_clusters, speaker_assignments)
 
         # Create DataFrame from results
         df = pd.DataFrame(results)
@@ -326,7 +333,8 @@ def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_cluste
             f"Only {len(embeddings)} valid embeddings are available for "
             f"{n_clusters} requested clusters. Pipeline cannot continue."
         )
-        return pd.DataFrame(), len(segments), None, {}
+        results = build_segment_results(segments, {}, {})
+        return pd.DataFrame(results), len(segments), None, {}
 
 def main():
     # Step 4: Load models and process audio files
