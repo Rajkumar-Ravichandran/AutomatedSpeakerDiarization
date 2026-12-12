@@ -52,13 +52,14 @@ def load_assign_speaker_labels():
     loaded_module = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, fake_modules):
         spec.loader.exec_module(loaded_module)
-    return loaded_module.assign_speaker_labels
+    return loaded_module
 
 
 class AssignSpeakerLabelsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.assign_speaker_labels = staticmethod(load_assign_speaker_labels())
+        cls.pipeline = load_assign_speaker_labels()
+        cls.assign_speaker_labels = staticmethod(cls.pipeline.assign_speaker_labels)
 
     def test_rejects_empty_known_speaker_references(self):
         with self.assertRaisesRegex(ValueError, "at least one known-speaker embedding"):
@@ -79,6 +80,12 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
 
         self.assertEqual(assignments, {0: "speaker_A"})
         self.assertEqual(scores, {0: 1.0})
+
+    def test_known_speaker_loader_rejects_duplicate_labels_before_audio_loading(self):
+        with self.assertRaisesRegex(ValueError, "duplicate labels: 'alice'"):
+            self.pipeline.load_known_speaker_embeddings(
+                ("/clean/alice.wav", "/noisy/alice.mp3"), embedding_model=None
+            )
 
 
 if __name__ == "__main__":
