@@ -30,6 +30,7 @@ from sklearn.cluster import KMeans
 from sklearn.metrics.pairwise import cosine_similarity
 from diarization_utils import (
     can_cluster_embedding_count,
+    compare_durations,
     speaker_label_from_path,
     validate_cluster_count,
     validate_known_speaker_embeddings,
@@ -408,12 +409,27 @@ def main():
     else:
         print("\n Percentage increase in segments from clean to noisy: unavailable (no clean segments)")
 
-    # Calculate duration only when diarization produced annotated segments.
+    clean_duration = None
     if not df_clean.empty:
-        total_duration_clean = sum(df_clean["End_Seconds"] - df_clean["Start_Seconds"])
-        print(f"\n Total duration (seconds) for clean sample: {total_duration_clean:.2f}")
+        clean_duration = float(sum(df_clean["End_Seconds"] - df_clean["Start_Seconds"]))
+        print(f"\n Total annotated duration (seconds) for clean sample: {clean_duration:.2f}")
     else:
         print("\n Total duration for clean sample: unavailable (no annotated segments)")
+
+    noisy_duration = None
+    if not df_noisy.empty:
+        noisy_duration = float(sum(df_noisy["End_Seconds"] - df_noisy["Start_Seconds"]))
+        print(f"\n Total annotated duration (seconds) for noisy sample: {noisy_duration:.2f}")
+    else:
+        print("\n Total duration for noisy sample: unavailable (no annotated segments)")
+
+    if clean_duration is not None and noisy_duration is not None:
+        duration_delta, duration_pct = compare_durations(clean_duration, noisy_duration)
+        print(f"\n Noisy-minus-clean annotated duration: {duration_delta:+.2f} seconds")
+        if duration_pct is None:
+            print(" Percentage duration change: unavailable (clean duration is zero)")
+        else:
+            print(f" Percentage duration change: {duration_pct:+.2f}%")
 
     # Check which cluster would be assigned at threshold 0.65
     print("\n Checking which cluster would be assigned at threshold 0.65 but not at 0.7:")

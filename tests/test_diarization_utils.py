@@ -2,11 +2,27 @@ import unittest
 
 from diarization_utils import (
     can_cluster_embedding_count,
+    compare_durations,
     speaker_label_from_path,
     validate_cluster_count,
     validate_known_speaker_embeddings,
     validate_similarity_threshold,
 )
+
+
+class DurationComparisonTests(unittest.TestCase):
+    def test_reports_absolute_and_percentage_change(self):
+        difference, percentage = compare_durations(120, 150)
+        self.assertEqual(difference, 30)
+        self.assertEqual(percentage, 25)
+
+    def test_zero_clean_duration_has_no_percentage_baseline(self):
+        self.assertEqual(compare_durations(0, 12), (12, None))
+
+    def test_rejects_invalid_durations(self):
+        for value in (-1, float("nan"), float("inf"), True, "12"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                compare_durations(value, 12)
 
 
 class SpeakerLabelTests(unittest.TestCase):

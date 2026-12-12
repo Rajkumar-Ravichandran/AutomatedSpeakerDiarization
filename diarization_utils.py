@@ -39,6 +39,21 @@ def validate_similarity_threshold(threshold):
     return float(threshold)
 
 
+def compare_durations(clean_seconds, noisy_seconds):
+    """Return noisy-minus-clean seconds and percentage, or None for a zero baseline."""
+    for name, value in (("clean_seconds", clean_seconds), ("noisy_seconds", noisy_seconds)):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or value < 0
+        ):
+            raise ValueError(f"{name} must be a finite non-negative number")
+    difference = noisy_seconds - clean_seconds
+    percentage = difference / clean_seconds * 100 if clean_seconds else None
+    return difference, percentage
+
+
 def validate_known_speaker_embeddings(embeddings, expected_dimension=None):
     """Require finite, non-zero 1D reference vectors of a shared dimension."""
     if not isinstance(embeddings, Mapping) or not embeddings:
