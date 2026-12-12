@@ -87,6 +87,60 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
                 ("/clean/alice.wav", "/noisy/alice.mp3"), embedding_model=None
             )
 
+    def test_result_assembly_preserves_segments_without_embeddings(self):
+        segments = [
+            {"start": 0.0, "end": 1.0, "text": "embedded"},
+            {"start": 1.0, "end": 2.0, "text": "crop failed"},
+            {"start": 2.0, "end": 3.0, "text": "embedded again"},
+        ]
+
+        rows = self.pipeline.build_segment_results(
+            segments,
+            {0: 4, 2: 7},
+            {4: "speaker_A", 7: "speaker_B"},
+        )
+
+        self.assertEqual([row["Text"] for row in rows], [
+            "embedded", "crop failed", "embedded again"
+        ])
+        self.assertEqual([row["Cluster"] for row in rows], [4, None, 7])
+        self.assertEqual([row["Speaker_ID"] for row in rows], [
+            "speaker_A", "Unknown", "speaker_B"
+        ])
+
+    def test_run_pipeline_keeps_transcript_when_too_few_embeddings_cluster(self):
+        segments = [
+            {"start": 0.0, "end": 1.0, "text": "one usable"},
+            {"start": 1.0, "end": 2.0, "text": "one failed"},
+        ]
+
+        class FakeDataFrame:
+            def __init__(self, rows):
+                self.rows = rows
+
+        self.pipeline.pd.DataFrame = FakeDataFrame
+        with (
+            patch.object(self.pipeline, "transcribe_audio", return_value=segments),
+            patch.object(
+                self.pipeline,
+                "compute_segment_embeddings",
+                return_value=(np.array([[1.0, 0.0]]), 2.0, [0]),
+            ),
+        ):
+            frame, transcript_count, centroids, scores = self.pipeline.run_pipeline(
+                "offline.wav",
+                embedding_model=object(),
+                known_speaker_embeddings={"speaker_A": [1.0, 0.0]},
+                n_clusters=2,
+            )
+
+        self.assertEqual(transcript_count, 2)
+        self.assertEqual([row["Text"] for row in frame.rows], ["one usable", "one failed"])
+        self.assertEqual([row["Speaker_ID"] for row in frame.rows], ["Unknown", "Unknown"])
+        self.assertEqual([row["Cluster"] for row in frame.rows], [None, None])
+        self.assertIsNone(centroids)
+        self.assertEqual(scores, {})
+
 
 if __name__ == "__main__":
     unittest.main()
