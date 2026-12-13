@@ -32,6 +32,8 @@ pip install speechbrain==0.5.16 faster-whisper pyannote.audio whisper ctranslate
 ### 1. Load Required Models
 ```python
 from speechbrain.pretrained import EncoderClassifier
+from speaker_identification import load_known_speaker_embeddings, run_pipeline
+
 embedding_model = EncoderClassifier.from_hparams(
     source="speechbrain/spkrec-ecapa-voxceleb",
     savedir="pretrained_models/spkrec-ecapa-voxceleb"
@@ -53,8 +55,16 @@ df_clean, n_segments_clean, centroids_clean, similarity_scores_clean = run_pipel
 
 ### 4. Compare Clean vs Noisy Audio
 ```python
-pct_increase = ((n_segments_noisy - n_segments_clean) / n_segments_clean) * 100
-print(f"Percentage increase in segments from clean to noisy: {pct_increase:.2f}%")
+_, n_segments_noisy, _, _ = run_pipeline(
+    "sample_noisy.wav", embedding_model, known_speaker_embeddings, n_clusters=3,
+    whisper_model_name="base", similarity_threshold=0.7
+)
+
+if n_segments_clean:
+    pct_increase = ((n_segments_noisy - n_segments_clean) / n_segments_clean) * 100
+    print(f"Percentage increase in segments from clean to noisy: {pct_increase:.2f}%")
+else:
+    print("Percentage increase is unavailable because clean audio has no transcript segments.")
 ```
 
 ## Results and Insights
