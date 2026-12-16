@@ -72,6 +72,17 @@ else:
 - Identifies clusters with high confidence and labels them.
 - Assesses **how noise affects speaker recognition accuracy**.
 
+
+## Local tests
+
+Run the offline unit tests from the repository root:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+The tests stub model-heavy dependencies and do not download audio, model weights, or data.
+
 ## Acknowledgments
 - [SpeechBrain](https://speechbrain.github.io/)
 - [OpenAI Whisper](https://github.com/openai/whisper)
