@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 
 from scripts.evaluate_tinyasr_fleurs import (
+    ASR_MODEL_BY_CONFIG,
     LANGUAGE_BY_CONFIG,
     SPLIT_ROWS_BY_CONFIG,
     _sample_indices,
@@ -28,7 +29,9 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
                 self.assertEqual(normalize(text), expected)
 
     def test_edit_distance_counts_word_edits(self) -> None:
-        self.assertEqual(edit_distance(["the", "quick", "fox"], ["a", "quick", "foxes"]), 2)
+        self.assertEqual(
+            edit_distance(["the", "quick", "fox"], ["a", "quick", "foxes"]), 2
+        )
 
     def test_score_text_and_aggregate_metrics(self) -> None:
         score = score_text("the cat", "the dog")
@@ -51,12 +54,15 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
     def test_full_limit_selects_every_split_row_once(self) -> None:
         for split_rows in SPLIT_ROWS_BY_CONFIG.values():
             with self.subTest(split_rows=split_rows):
-                self.assertEqual(_sample_indices(split_rows, split_rows), list(range(split_rows)))
+                self.assertEqual(
+                    _sample_indices(split_rows, split_rows), list(range(split_rows))
+                )
 
     def test_sample_indices_reject_out_of_range_limits(self) -> None:
         for limit in (0, 648):
-            with self.subTest(limit=limit), self.assertRaisesRegex(
-                ValueError, "between 1 and 647"
+            with (
+                self.subTest(limit=limit),
+                self.assertRaisesRegex(ValueError, "between 1 and 647"),
             ):
                 _sample_indices(limit, 647)
 
@@ -71,8 +77,14 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
     def test_locale_row_counts_match_the_pinned_test_splits(self) -> None:
         self.assertEqual(
             SPLIT_ROWS_BY_CONFIG,
-            {"en_us": 647, "es_419": 908, "it_it": 865, "pt_br": 919},
+            {"en_us": 647, "es_419": 908, "it_it": 865, "pt_br": 919, "hi_in": 418},
         )
+
+    def test_hindi_locale_selects_hindi_model_pack(self) -> None:
+        args = get_parser().parse_args(["--config", "hi_in"])
+        self.assertEqual(LANGUAGE_BY_CONFIG[args.config], "hi")
+        self.assertEqual(ASR_MODEL_BY_CONFIG[args.config], "hi-mr-ur.tzf")
+        self.assertIsNone(args.asr_model)
 
 
 if __name__ == "__main__":
