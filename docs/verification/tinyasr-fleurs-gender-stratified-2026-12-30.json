@@ -1,0 +1,564 @@
+{
+  "dataset": "google/fleurs",
+  "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+  "label": "gender class supplied by the pinned FLEURS dataset",
+  "gender_label_values": [
+    "male",
+    "female",
+    "other"
+  ],
+  "sources": [
+    "https://huggingface.co/datasets/google/fleurs/blob/70bb2e84b976b7e960aa89f1c648e09c59f894dd/README.md",
+    "https://huggingface.co/datasets/google/fleurs/discussions/7"
+  ],
+  "bootstrap": {
+    "method": "percentile cluster bootstrap by FLEURS sentence ID; paired resampling when a baseline exists",
+    "replicates_per_group": 10000,
+    "seed": 20261230,
+    "interval": "2.5th to 97.5th percentile",
+    "quantile_method": "linear",
+    "numpy_version": "2.5.5"
+  },
+  "results": [
+    {
+      "config": "en_us",
+      "split": "test",
+      "sample_count": 647,
+      "split_rows": 647,
+      "sample_method": "evenly spaced ordinals from the pinned split, including both endpoints",
+      "absent_labels": [
+        "other"
+      ],
+      "model_settings": {
+        "tinyasr": {
+          "asr_model_sha256": "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3",
+          "language": "en",
+          "beam_size": 5,
+          "threads": 4
+        },
+        "faster_whisper_base": {
+          "model_id": "Systran/faster-whisper-base",
+          "model_revision": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+          "faster_whisper_version": "1.2.1",
+          "ctranslate2_version": "4.9.5",
+          "compute_type": "int8",
+          "beam_size": 5,
+          "best_of": 5,
+          "cpu_threads": 4
+        }
+      },
+      "groups": [
+        {
+          "gender_label": "female",
+          "bootstrap_seed": 20261230,
+          "recordings": 412,
+          "sentence_ids": 290,
+          "metrics": {
+            "tinyasr": {
+              "wer": 0.11926115737774931,
+              "wer_ci_95": [
+                0.10526247036757952,
+                0.13396107336508883
+              ],
+              "cer": 0.06855277475516866,
+              "cer_ci_95": [
+                0.055934008060100106,
+                0.082177000368599
+              ]
+            },
+            "faster_whisper_base": {
+              "wer": 0.09737347853939782,
+              "wer_ci_95": [
+                0.08680921340114695,
+                0.10887319331309603
+              ],
+              "cer": 0.04465812440318891,
+              "cer_ci_95": [
+                0.03864907602678969,
+                0.05118273415162547
+              ]
+            },
+            "tinyasr_minus_faster_whisper_base": {
+              "wer_percentage_points": 2.1887678838351494,
+              "wer_ci_95_percentage_points": [
+                0.8891067797391832,
+                3.588214055365204
+              ],
+              "cer_percentage_points": 2.3894650351979747,
+              "cer_ci_95_percentage_points": [
+                1.1910754394736187,
+                3.7033681202160573
+              ]
+            }
+          }
+        },
+        {
+          "gender_label": "male",
+          "bootstrap_seed": 20261231,
+          "recordings": 235,
+          "sentence_ids": 191,
+          "metrics": {
+            "tinyasr": {
+              "wer": 0.11311695794123296,
+              "wer_ci_95": [
+                0.09249775220343982,
+                0.13798436462534666
+              ],
+              "cer": 0.06525141458324973,
+              "cer_ci_95": [
+                0.046325591996210405,
+                0.09097732506305381
+              ]
+            },
+            "faster_whisper_base": {
+              "wer": 0.09852122143268677,
+              "wer_ci_95": [
+                0.08486034223016817,
+                0.11339841590777136
+              ],
+              "cer": 0.0469922549058951,
+              "cer_ci_95": [
+                0.03971583340778167,
+                0.055339748976627794
+              ]
+            },
+            "tinyasr_minus_faster_whisper_base": {
+              "wer_percentage_points": 1.4595736508546189,
+              "wer_ci_95_percentage_points": [
+                -0.44964061814434747,
+                3.8734904428714203
+              ],
+              "cer_percentage_points": 1.8259159677354635,
+              "cer_ci_95_percentage_points": [
+                0.0,
+                4.376377117838732
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "config": "es_419",
+      "split": "test",
+      "sample_count": 908,
+      "split_rows": 908,
+      "sample_method": "evenly spaced ordinals from the pinned split, including both endpoints",
+      "absent_labels": [
+        "other"
+      ],
+      "model_settings": {
+        "tinyasr": {
+          "asr_model_sha256": "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3",
+          "language": "es",
+          "beam_size": 5,
+          "threads": 4
+        },
+        "faster_whisper_base": {
+          "model_id": "Systran/faster-whisper-base",
+          "model_revision": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+          "faster_whisper_version": "1.2.1",
+          "ctranslate2_version": "4.9.5",
+          "compute_type": "int8",
+          "beam_size": 5,
+          "best_of": 5,
+          "cpu_threads": 4
+        }
+      },
+      "groups": [
+        {
+          "gender_label": "female",
+          "bootstrap_seed": 20271230,
+          "recordings": 304,
+          "sentence_ids": 224,
+          "metrics": {
+            "tinyasr": {
+              "wer": 0.060683001142566965,
+              "wer_ci_95": [
+                0.051426664262349674,
+                0.0701442813800078
+              ],
+              "cer": 0.023440130539511512,
+              "cer_ci_95": [
+                0.018605168678002902,
+                0.028437473512160166
+              ]
+            },
+            "faster_whisper_base": {
+              "wer": 0.10765519867970039,
+              "wer_ci_95": [
+                0.09567734382767039,
+                0.12032009433376438
+              ],
+              "cer": 0.03566525939547774,
+              "cer_ci_95": [
+                0.03006220197997562,
+                0.041921272494889035
+              ]
+            },
+            "tinyasr_minus_faster_whisper_base": {
+              "wer_percentage_points": -4.697219753713342,
+              "wer_ci_95_percentage_points": [
+                -5.631872429822993,
+                -3.8016635119384903
+              ],
+              "cer_percentage_points": -1.2225128855966227,
+              "cer_ci_95_percentage_points": [
+                -1.7000017279613155,
+                -0.7675996642090999
+              ]
+            }
+          }
+        },
+        {
+          "gender_label": "male",
+          "bootstrap_seed": 20271231,
+          "recordings": 604,
+          "sentence_ids": 324,
+          "metrics": {
+            "tinyasr": {
+              "wer": 0.053670853295351546,
+              "wer_ci_95": [
+                0.04734103684016005,
+                0.06056662489178549
+              ],
+              "cer": 0.017961222790531698,
+              "cer_ci_95": [
+                0.015253248916279607,
+                0.020983513881726333
+              ]
+            },
+            "faster_whisper_base": {
+              "wer": 0.10397513919461349,
+              "wer_ci_95": [
+                0.09480530079746888,
+                0.11368804689725666
+              ],
+              "cer": 0.03349060967712092,
+              "cer_ci_95": [
+                0.029505334900125243,
+                0.0381687736980504
+              ]
+            },
+            "tinyasr_minus_faster_whisper_base": {
+              "wer_percentage_points": -5.030428589926194,
+              "wer_ci_95_percentage_points": [
+                -5.808336205687401,
+                -4.280527244664656
+              ],
+              "cer_percentage_points": -1.552938688658922,
+              "cer_ci_95_percentage_points": [
+                -1.9705631463084226,
+                -1.2069017066592276
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "config": "it_it",
+      "split": "test",
+      "sample_count": 865,
+      "split_rows": 865,
+      "sample_method": "evenly spaced ordinals from the pinned split, including both endpoints",
+      "absent_labels": [
+        "other"
+      ],
+      "model_settings": {
+        "tinyasr": {
+          "asr_model_sha256": "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3",
+          "language": "it",
+          "beam_size": 5,
+          "threads": 4
+        },
+        "faster_whisper_base": {
+          "model_id": "Systran/faster-whisper-base",
+          "model_revision": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+          "faster_whisper_version": "1.2.1",
+          "ctranslate2_version": "4.9.5",
+          "compute_type": "int8",
+          "beam_size": 5,
+          "best_of": 5,
+          "cpu_threads": 4
+        }
+      },
+      "groups": [
+        {
+          "gender_label": "female",
+          "bootstrap_seed": 20281230,
+          "recordings": 827,
+          "sentence_ids": 346,
+          "metrics": {
+            "tinyasr": {
+              "wer": 0.04793307086614173,
+              "wer_ci_95": [
+                0.04241284778820834,
+                0.05390519296827335
+              ],
+              "cer": 0.013608135907514897,
+              "cer_ci_95": [
+                0.01158285181107611,
+                0.015824452260821575
+              ]
+            },
+            "faster_whisper_base": {
+              "wer": 0.15654527559055118,
+              "wer_ci_95": [
+                0.14639232439184838,
+                0.16705951679434297
+              ],
+              "cer": 0.03766623849489574,
+              "cer_ci_95": [
+                0.034410871078201545,
+                0.04115197730602492
+              ]
+            },
+            "tinyasr_minus_faster_whisper_base": {
+              "wer_percentage_points": -10.861220472440944,
+              "wer_ci_95_percentage_points": [
+                -11.721213694251484,
+                -10.012652126863063
+              ],
+              "cer_percentage_points": -2.4058102587380845,
+              "cer_ci_95_percentage_points": [
+                -2.6648484882173613,
+                -2.1545075574878187
+              ]
+            }
+          }
+        },
+        {
+          "gender_label": "male",
+          "bootstrap_seed": 20281231,
+          "recordings": 38,
+          "sentence_ids": 38,
+          "metrics": {
+            "tinyasr": {
+              "wer": 0.08073196986006459,
+              "wer_ci_95": [
+                0.05763291494396476,
+                0.10602719930974099
+              ],
+              "cer": 0.021011025587684626,
+              "cer_ci_95": [
+                0.014049877191294418,
+                0.029104776018360083
+              ]
+            },
+            "faster_whisper_base": {
+              "wer": 0.23358449946178686,
+              "wer_ci_95": [
+                0.18230263143113276,
+                0.2903575297941495
+              ],
+              "cer": 0.059704597462034534,
+              "cer_ci_95": [
+                0.04408557927195704,
+                0.07737679451273313
+              ]
+            },
+            "tinyasr_minus_faster_whisper_base": {
+              "wer_percentage_points": -15.285252960172228,
+              "wer_ci_95_percentage_points": [
+                -19.650476041012766,
+                -11.458304365962181
+              ],
+              "cer_percentage_points": -3.869357187434991,
+              "cer_ci_95_percentage_points": [
+                -5.262045977618122,
+                -2.6428875109624634
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "config": "pt_br",
+      "split": "test",
+      "sample_count": 919,
+      "split_rows": 919,
+      "sample_method": "evenly spaced ordinals from the pinned split, including both endpoints",
+      "absent_labels": [
+        "female",
+        "other"
+      ],
+      "model_settings": {
+        "tinyasr": {
+          "asr_model_sha256": "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3",
+          "language": "pt",
+          "beam_size": 5,
+          "threads": 4
+        },
+        "faster_whisper_base": {
+          "model_id": "Systran/faster-whisper-base",
+          "model_revision": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+          "faster_whisper_version": "1.2.1",
+          "ctranslate2_version": "4.9.5",
+          "compute_type": "int8",
+          "beam_size": 5,
+          "best_of": 5,
+          "cpu_threads": 4
+        }
+      },
+      "groups": [
+        {
+          "gender_label": "male",
+          "bootstrap_seed": 20291230,
+          "recordings": 919,
+          "sentence_ids": 349,
+          "metrics": {
+            "tinyasr": {
+              "wer": 0.06980209545983702,
+              "wer_ci_95": [
+                0.06274012290239746,
+                0.07728308305030505
+              ],
+              "cer": 0.026600400982689974,
+              "cer_ci_95": [
+                0.022614316912690113,
+                0.031141693736362972
+              ]
+            },
+            "faster_whisper_base": {
+              "wer": 0.1258207217694994,
+              "wer_ci_95": [
+                0.11670792726110964,
+                0.13521323455108195
+              ],
+              "cer": 0.04493641694669566,
+              "cer_ci_95": [
+                0.04023468629182361,
+                0.049916234536978646
+              ]
+            },
+            "tinyasr_minus_faster_whisper_base": {
+              "wer_percentage_points": -5.601862630966238,
+              "wer_ci_95_percentage_points": [
+                -6.224933192123751,
+                -5.002945002986087
+              ],
+              "cer_percentage_points": -1.8336015964005685,
+              "cer_ci_95_percentage_points": [
+                -2.109366335445185,
+                -1.5722949582522345
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "config": "hi_in",
+      "split": "test",
+      "sample_count": 418,
+      "split_rows": 418,
+      "sample_method": "evenly spaced ordinals from the pinned split, including both endpoints",
+      "absent_labels": [
+        "other"
+      ],
+      "model_settings": {
+        "tinyasr": {
+          "asr_model_sha256": "8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133",
+          "language": "hi",
+          "beam_size": 5,
+          "threads": 4
+        },
+        "faster_whisper_base": null
+      },
+      "groups": [
+        {
+          "gender_label": "female",
+          "bootstrap_seed": 20301230,
+          "recordings": 209,
+          "sentence_ids": 169,
+          "metrics": {
+            "tinyasr": {
+              "wer": 0.14391634980988594,
+              "wer_ci_95": [
+                0.12147472391503213,
+                0.1692247930043222
+              ],
+              "cer": 0.1035909631391201,
+              "cer_ci_95": [
+                0.07945768987108028,
+                0.13155987402565947
+              ]
+            }
+          }
+        },
+        {
+          "gender_label": "male",
+          "bootstrap_seed": 20301231,
+          "recordings": 209,
+          "sentence_ids": 164,
+          "metrics": {
+            "tinyasr": {
+              "wer": 0.12176830471679495,
+              "wer_ci_95": [
+                0.10542185868392426,
+                0.1400294791056287
+              ],
+              "cer": 0.08122770148086604,
+              "cer_ci_95": [
+                0.06435912742873985,
+                0.10146752548796736
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "config": "bn_in",
+      "split": "test",
+      "sample_count": 920,
+      "split_rows": 920,
+      "sample_method": "evenly spaced ordinals from the pinned split, including both endpoints",
+      "absent_labels": [
+        "female",
+        "other"
+      ],
+      "model_settings": {
+        "tinyasr": {
+          "asr_model_sha256": "4ffebaba81f6b29ea4a17e36c7027469b582ef53bd813c640176db3418bb8d04",
+          "language": "bn",
+          "beam_size": 5,
+          "threads": 4
+        },
+        "faster_whisper_base": null
+      },
+      "groups": [
+        {
+          "gender_label": "male",
+          "bootstrap_seed": 20311230,
+          "recordings": 920,
+          "sentence_ids": 349,
+          "metrics": {
+            "tinyasr": {
+              "wer": 0.14830866212641414,
+              "wer_ci_95": [
+                0.13634050341141524,
+                0.16082378428221844
+              ],
+              "cer": 0.05190304364666789,
+              "cer_ci_95": [
+                0.043721331993867914,
+                0.061186511974487774
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "limits": [
+    "The labels are dataset-provided classes. They are not verified personal identity attributes.",
+    "The pinned FLEURS split schema has no speaker ID column. The bootstrap clusters repeated sentence IDs, not speakers.",
+    "These descriptive results cover only the saved split, sample, and model configurations. They do not establish fairness or speaker-level performance.",
+    "Small groups and unequal recording counts can make intervals wide or unstable. The report does not test equivalence between groups.",
+    "The report makes multiple descriptive comparisons and does not adjust intervals for multiple comparisons.",
+    "The intervals describe benchmark sampling variation. They do not include model-training or device variation."
+  ]
+}
