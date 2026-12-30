@@ -100,7 +100,7 @@ source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 ```
 
-The pipeline can use TinyASR instead of faster-whisper for on-device transcription. It needs no speech API key. Audio stays on the local device during recognition. The default pack supports English, Spanish, Italian, and Portuguese. An optional pack supports Hindi, Marathi, and Urdu. TinyLID currently detects only one of the four default-pack languages; set a language code such as `hi` for the Hindi pack.
+The pipeline can use TinyASR instead of faster-whisper for on-device transcription. It needs no speech API key. Audio stays on the local device during recognition. The default pack supports English, Spanish, Italian, and Portuguese. Optional packs support Hindi, Marathi, and Urdu, or Bengali. TinyLID currently detects only one of the four default-pack languages; set a language code such as `hi` or `bn` for an optional pack.
 
 The checked model pack is pinned to upstream commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`. The setup script checks the SHA-256 digest of each compressed and uncompressed file. It does not add model weights to Git.
 
@@ -118,6 +118,14 @@ python3 scripts/download_tinyasr_models.py --language-pack hi-mr-ur
 ```
 
 The installer verifies both compressed and extracted files. If the default pack is already installed, this command adds the new pack and keeps the default pack. A fresh model folder contains only the selected pack and the shared VAD model. The Hindi, Marathi, and Urdu file is 42,916,681 bytes (about 40.9 MiB) after extraction. Run Hindi transcription with `--language hi` and `--tinyasr-model tinyasr-models/tinyasr-c2e03f26442a/hi-mr-ur.tzf`.
+
+To add the Bengali pack, run:
+
+```sh
+python scripts/download_tinyasr_models.py --language-pack bn
+```
+
+The Bengali pack is pinned to an official model revision. The installer checks the compressed and extracted SHA-256 hashes. It is about 34 MiB compressed. Run Bengali transcription with `--language bn` and `--tinyasr-model tinyasr-models/tinyasr-c2e03f26442a/bn.tzf`.
 
 Run the existing local diarization pipeline with TinyASR:
 
@@ -205,6 +213,16 @@ python -m scripts.evaluate_tinyasr_fleurs --config hi_in --limit 418 \
 ```
 
 The evaluator selects the Hindi model file for `hi_in` by default. On the full split, TinyASR measured 13.30% WER and 9.26% CER. See the [result and method](docs/verification/tinyasr-fleurs-hi-in-test.md). This is read Hindi speech. It does not establish performance for all accents, spontaneous speech, noise, or overlapping speakers. Faster Whisper base often returned Latin or Urdu script during sample checks, so its exact-script score is not included as a Hindi baseline.
+
+Evaluate Bengali on all 920 rows:
+
+```sh
+python scripts/download_tinyasr_models.py --language-pack bn
+python -m scripts.evaluate_tinyasr_fleurs --config bn_in --limit 920 --threads 4 \
+  --output docs/verification/tinyasr-fleurs-bn-in-test.json
+```
+
+The evaluator selects `bn.tzf` for Bengali. On the full split, TinyASR measured 14.83% WER and 5.19% CER. See the [result and method](docs/verification/tinyasr-fleurs-bn-in-test.md). This is read Bengali speech from one split. It does not establish performance on spontaneous speech, noise, overlapping speakers, or all Bengali dialects.
 
 Cite the [FLEURS paper](https://arxiv.org/abs/2205.12446) when you use its results.
 

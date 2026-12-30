@@ -78,13 +78,26 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
     def test_locale_row_counts_match_the_pinned_test_splits(self) -> None:
         self.assertEqual(
             SPLIT_ROWS_BY_CONFIG,
-            {"en_us": 647, "es_419": 908, "it_it": 865, "pt_br": 919, "hi_in": 418},
+            {
+                "en_us": 647,
+                "es_419": 908,
+                "it_it": 865,
+                "pt_br": 919,
+                "hi_in": 418,
+                "bn_in": 920,
+            },
         )
 
     def test_hindi_locale_selects_hindi_model_pack(self) -> None:
         args = get_parser().parse_args(["--config", "hi_in"])
         self.assertEqual(LANGUAGE_BY_CONFIG[args.config], "hi")
         self.assertEqual(ASR_MODEL_BY_CONFIG[args.config], "hi-mr-ur.tzf")
+        self.assertIsNone(args.asr_model)
+
+    def test_bengali_locale_selects_bengali_model_pack(self) -> None:
+        args = get_parser().parse_args(["--config", "bn_in"])
+        self.assertEqual(LANGUAGE_BY_CONFIG[args.config], "bn")
+        self.assertEqual(ASR_MODEL_BY_CONFIG[args.config], "bn.tzf")
         self.assertIsNone(args.asr_model)
 
 
