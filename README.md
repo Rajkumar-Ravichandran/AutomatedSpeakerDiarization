@@ -239,6 +239,20 @@ python -m scripts.evaluate_tinyasr_fleurs --split validation --limit 394 \
   --output docs/verification/tinyasr-fleurs-en-us-validation.json
 ```
 
+### Review error rates by FLEURS gender label
+
+The subgroup report reuses saved per-recording error counts. It streams the pinned FLEURS `id` and `gender` columns, then joins each saved result by row ordinal and checks the FLEURS ID. It does not run either speech model or save audio, transcript text, row IDs, or individual labels in the aggregate report.
+
+Run it after you create the six saved test results listed in the script:
+
+```bash
+python -m scripts.analyze_tinyasr_fleurs_gender \
+  --output docs/verification/tinyasr-fleurs-gender-stratified-2026-12-30.json \
+  --markdown-output docs/verification/tinyasr-fleurs-gender-stratified-2026-12-30.md
+```
+
+The report gives weighted WER and CER by dataset label, with sentence-ID cluster-bootstrap intervals. When a saved Faster Whisper comparison exists, it also reports paired differences. The label is a dataset class, not a verified personal identity attribute. FLEURS does not provide speaker IDs for these rows. The intervals therefore do not adjust for speaker effects and do not establish fairness or speaker-level performance.
+
 The split counts for all supported locales are pinned in the evaluator and checked against the metadata at the dataset revision above.
 
 Add `--compare-whisper` to score the repository's Faster Whisper base backend on each same recording. The comparison uses a pinned model revision, CPU int8, and the selected thread count. It needs no API key. Faster Whisper 1.2.1 from PyPI fails with PyAV 19. An upstream fix is merged but is not in that release, so the requirements pin PyAV below 19 until a fixed release is available. See the [upstream compatibility issue](https://github.com/SYSTRAN/faster-whisper/issues/1589).
