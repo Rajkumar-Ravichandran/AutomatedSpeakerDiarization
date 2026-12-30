@@ -152,9 +152,25 @@ python -m scripts.evaluate_tinyasr_fleurs --limit 647 --beam-size 5 \
   --output docs/verification/tinyasr-vs-faster-whisper-fleurs-en-us-test.json
 ```
 
-The full run measured 11.82% WER and 6.74% CER across 647 recordings. See the [full result and method](docs/verification/tinyasr-fleurs-en-us-test.md). This is read English speech; it does not establish performance on spontaneous speech, noisy recordings, overlapping speakers, or other languages.
+The full run measured 11.71% WER and 6.74% CER across 647 recordings. See the [full result and method](docs/verification/tinyasr-fleurs-en-us-test.md). This is read English speech; it does not establish performance on spontaneous speech, noisy recordings, or overlapping speakers.
 
 On the same full split, Faster Whisper base measured 9.78% WER and 4.55% CER. TinyASR used less disk space and had a shorter inference time in this evaluation loop, but the models had different load lifecycles. See the [paired comparison and its timing limits](docs/verification/tinyasr-vs-faster-whisper-fleurs-en-us-test.md).
+
+The pinned TinyASR pack also supports Spanish, Italian, and Portuguese. Their FLEURS test splits have different sizes, so use each full count:
+
+```bash
+python -m scripts.evaluate_tinyasr_fleurs --config es_419 --limit 908 \
+  --threads 4 --compare-whisper \
+  --output docs/verification/tinyasr-fleurs-es-419-test.json
+python -m scripts.evaluate_tinyasr_fleurs --config it_it --limit 865 \
+  --threads 4 --compare-whisper \
+  --output docs/verification/tinyasr-fleurs-it-it-test.json
+python -m scripts.evaluate_tinyasr_fleurs --config pt_br --limit 919 \
+  --threads 4 --compare-whisper \
+  --output docs/verification/tinyasr-fleurs-pt-br-test.json
+```
+
+The [multilingual comparison](docs/verification/tinyasr-multilingual-fleurs-results.md) reports complete-split scores for the four supported locales. It includes per-recording errors and explains the limits of this read-speech benchmark.
 
 Cite the [FLEURS paper](https://arxiv.org/abs/2205.12446) when you use its results.
 
