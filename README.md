@@ -211,7 +211,9 @@ The English, Spanish, Italian, and Portuguese model pack is 36,923,569 bytes (ab
 
 ### Evaluate TinyASR on public speech data
 
-The independent evaluator uses pinned test splits from [Google FLEURS](https://huggingface.co/datasets/google/fleurs), licensed CC BY 4.0. It pins the dataset revision, evaluates evenly spaced rows, and reports word error rate (WER) and character error rate (CER). It does not use TinyASR's own benchmark data.
+The independent evaluator uses pinned validation and test splits from [Google FLEURS](https://huggingface.co/datasets/google/fleurs), licensed CC BY 4.0. It pins the dataset revision, evaluates evenly spaced rows, and reports word error rate (WER) and character error rate (CER). It does not use TinyASR's own benchmark data. The default split is `test`; use `--split validation` to evaluate the pinned validation split.
+
+The full 394-row English validation run measured 10.60% WER and 5.33% CER. The full 647-row English test run measured 11.82% WER and 6.74% CER. TinyASR's [published benchmark](https://dkaraush.github.io/tinyasr/benchmark.html) reports 7.77% WER on English FLEURS, with up to 400 clips per benchmark. That page does not identify the exact row IDs or enough scoring details to reproduce the same evaluation. Treat the published score and these results as separate measurements. See the [validation result and method](docs/verification/tinyasr-fleurs-en-us-validation.md).
 
 Install the evaluation dependency and run all 647 rows in the pinned split:
 
@@ -222,6 +224,16 @@ python -m scripts.evaluate_tinyasr_fleurs --limit 647 --beam-size 4 --threads 4 
 ```
 
 The default uses 50 evenly spaced rows from the pinned split. The full split takes longer. The evaluator requires the TinyASR worker and verified local models from the setup steps above. It stores per-row error counts and aggregate metrics, not the dataset audio or transcripts. The current streamed-input check and its 50-row result are in [`docs/verification/tinyasr-streaming-fleurs-en-us-50.md`](docs/verification/tinyasr-streaming-fleurs-en-us-50.md).
+
+Run all rows in the English validation split with:
+
+```bash
+python -m scripts.evaluate_tinyasr_fleurs --split validation --limit 394 \
+  --beam-size 4 --threads 4 \
+  --output docs/verification/tinyasr-fleurs-en-us-validation.json
+```
+
+The split counts for all supported locales are pinned in the evaluator and checked against the metadata at the dataset revision above.
 
 Add `--compare-whisper` to score the repository's Faster Whisper base backend on each same recording. The comparison uses a pinned model revision, CPU int8, and the selected thread count. It needs no API key. Faster Whisper 1.2.1 from PyPI fails with PyAV 19. An upstream fix is merged but is not in that release, so the requirements pin PyAV below 19 until a fixed release is available. See the [upstream compatibility issue](https://github.com/SYSTRAN/faster-whisper/issues/1589).
 

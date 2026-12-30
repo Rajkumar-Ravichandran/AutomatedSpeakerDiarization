@@ -5,7 +5,8 @@ import unittest
 from scripts.evaluate_tinyasr_fleurs import (
     ASR_MODEL_BY_CONFIG,
     LANGUAGE_BY_CONFIG,
-    SPLIT_ROWS_BY_CONFIG,
+    TEST_ROWS_BY_CONFIG,
+    VALIDATION_ROWS_BY_CONFIG,
     _sample_indices,
     add_scores,
     edit_distance,
@@ -53,7 +54,7 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
         self.assertEqual(indices[-1], 646)
 
     def test_full_limit_selects_every_split_row_once(self) -> None:
-        for split_rows in SPLIT_ROWS_BY_CONFIG.values():
+        for split_rows in TEST_ROWS_BY_CONFIG.values():
             with self.subTest(split_rows=split_rows):
                 self.assertEqual(
                     _sample_indices(split_rows, split_rows), list(range(split_rows))
@@ -72,12 +73,13 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
             with self.subTest(config=config):
                 args = get_parser().parse_args(["--config", config])
                 self.assertEqual(args.config, config)
+                self.assertEqual(args.split, "test")
                 self.assertIsNone(args.language)
                 self.assertEqual(LANGUAGE_BY_CONFIG[args.config], language)
 
     def test_locale_row_counts_match_the_pinned_test_splits(self) -> None:
         self.assertEqual(
-            SPLIT_ROWS_BY_CONFIG,
+            TEST_ROWS_BY_CONFIG,
             {
                 "en_us": 647,
                 "es_419": 908,
@@ -87,6 +89,30 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
                 "bn_in": 920,
             },
         )
+
+    def test_locale_row_counts_match_the_pinned_validation_splits(self) -> None:
+        self.assertEqual(
+            VALIDATION_ROWS_BY_CONFIG,
+            {
+                "en_us": 394,
+                "es_419": 408,
+                "it_it": 391,
+                "pt_br": 386,
+                "hi_in": 239,
+                "bn_in": 402,
+            },
+        )
+
+    def test_full_validation_limit_selects_every_row_once(self) -> None:
+        for split_rows in VALIDATION_ROWS_BY_CONFIG.values():
+            with self.subTest(split_rows=split_rows):
+                self.assertEqual(
+                    _sample_indices(split_rows, split_rows), list(range(split_rows))
+                )
+
+    def test_validation_split_can_be_selected(self) -> None:
+        args = get_parser().parse_args(["--split", "validation"])
+        self.assertEqual(args.split, "validation")
 
     def test_hindi_locale_selects_hindi_model_pack(self) -> None:
         args = get_parser().parse_args(["--config", "hi_in"])

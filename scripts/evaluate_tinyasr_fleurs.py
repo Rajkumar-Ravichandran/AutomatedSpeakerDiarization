@@ -18,14 +18,21 @@ from tinyasr_backend import transcribe_with_tinyasr
 DATASET_REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 DATASET_ID = "google/fleurs"
 CONFIG = "en_us"
-SPLIT = "test"
-SPLIT_ROWS_BY_CONFIG = {
+TEST_ROWS_BY_CONFIG = {
     "en_us": 647,
     "es_419": 908,
     "it_it": 865,
     "pt_br": 919,
     "hi_in": 418,
     "bn_in": 920,
+}
+VALIDATION_ROWS_BY_CONFIG = {
+    "en_us": 394,
+    "es_419": 408,
+    "it_it": 391,
+    "pt_br": 386,
+    "hi_in": 239,
+    "bn_in": 402,
 }
 LANGUAGE_BY_CONFIG = {
     "en_us": "en",
@@ -131,9 +138,15 @@ def get_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--config",
-        choices=tuple(SPLIT_ROWS_BY_CONFIG),
+        choices=tuple(TEST_ROWS_BY_CONFIG),
         default=CONFIG,
         help="FLEURS locale supported by the pinned TinyASR model pack (default: en_us)",
+    )
+    parser.add_argument(
+        "--split",
+        choices=("validation", "test"),
+        default="test",
+        help="pinned FLEURS split to evaluate (default: test)",
     )
     parser.add_argument(
         "--language",
@@ -166,7 +179,7 @@ def get_parser() -> argparse.ArgumentParser:
 
 
 def _sample_indices(
-    limit: int, split_rows: int = SPLIT_ROWS_BY_CONFIG[CONFIG]
+    limit: int, split_rows: int = TEST_ROWS_BY_CONFIG[CONFIG]
 ) -> list[int]:
     if not 1 <= limit <= split_rows:
         raise ValueError(f"--limit must be between 1 and {split_rows}")
@@ -213,12 +226,16 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         args.asr_model = Path(
             f"tinyasr-models/tinyasr-c2e03f26442a/{ASR_MODEL_BY_CONFIG[config]}"
         )
-    split_rows = SPLIT_ROWS_BY_CONFIG[config]
+    split_rows = (
+        VALIDATION_ROWS_BY_CONFIG[config]
+        if args.split == "validation"
+        else TEST_ROWS_BY_CONFIG[config]
+    )
     selected = set(_sample_indices(args.limit, split_rows))
     rows = load_dataset(
         DATASET_ID,
         config,
-        split=SPLIT,
+        split=args.split,
         revision=DATASET_REVISION,
         streaming=True,
     ).cast_column("audio", Audio(decode=False))
@@ -326,7 +343,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "dataset_revision": DATASET_REVISION,
         "datasets_version": datasets.__version__,
         "config": config,
-        "split": SPLIT,
+        "split": args.split,
         "split_rows": split_rows,
         "sample_method": "evenly spaced ordinals from the pinned split, including both endpoints",
         "sample_count": len(examples),
