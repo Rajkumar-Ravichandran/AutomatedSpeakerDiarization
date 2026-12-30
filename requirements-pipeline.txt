@@ -1,0 +1,9 @@
+-r requirements-tinyasr.txt
+pandas>=2.2,<4
+soundfile>=0.13,<1
+scikit-learn>=1.5,<2
+torch>=2.6,<3
+torchaudio>=2.6,<3
+speechbrain>=1,<2
+pyannote.audio>=3.3,<5
+faster-whisper>=1.1,<2
