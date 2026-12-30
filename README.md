@@ -100,7 +100,48 @@ source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 ```
 
-The pipeline can use TinyASR instead of faster-whisper for on-device transcription. It needs no speech API key. Audio stays on the local device during recognition. The default pack supports English, Spanish, Italian, and Portuguese. Optional packs support Hindi, Marathi, and Urdu, or Bengali. TinyLID currently detects only one of the four default-pack languages; set a language code such as `hi` or `bn` for an optional pack.
+The pipeline can use TinyASR instead of faster-whisper for on-device transcription. It needs no speech API key. Audio stays on the local device during recognition. The installer supports all 38 packs at the pinned TinyASR source revision. It downloads only the selected pack. Use a language code from the table below. Automatic language detection is limited to the four languages in the default pack.
+
+| Pack ID | Language codes accepted by TinyASR |
+| --- | --- |
+| `am` | `am` |
+| `ar` | `ar`, `ar-EG`, `ar-Levantine`, `ar-Gulf`, `ar-IQ`, `ar-MA`, `ar-DZ`, `ar-TN`, `ar-LY`, `ar-SD`, `ar-YE`, `ar-MR` |
+| `be` | `be` |
+| `bg-sr-hr-bs-sl-mk` | `bg`, `sr`, `sr_latn`, `hr`, `bs`, `sl`, `mk` |
+| `bn` | `bn` |
+| `el` | `el` |
+| `en-es-it-pt` | `en`, `es`, `it`, `pt` |
+| `en-fa` | `en`, `fa` |
+| `en-km` | `en`, `km` |
+| `en-ru-uk` | `en`, `ru`, `uk` |
+| `fa` | `fa` |
+| `fr-de` | `fr`, `de` |
+| `gu-bn-pa-si-or-as` | `gu`, `bn`, `pa`, `si`, `or`, `as` |
+| `he` | `he` |
+| `hi-mr-ur` | `hi`, `hi-Deva`, `mr`, `mr-Deva`, `ur` |
+| `hu-fi-et` | `hu`, `fi`, `et` |
+| `id-ms` | `id`, `ms` |
+| `ja` | `ja`, `ja-Hira`, `ja-Kana` |
+| `ka-hy` | `ka`, `hy` |
+| `kk-ky` | `kk`, `ky` |
+| `ko` | `ko` |
+| `ku` | `ku-Kurmanji`, `ku-Sorani` |
+| `lt-lv` | `lt`, `lv` |
+| `mn` | `mn` |
+| `my` | `my` |
+| `nl-sv-no-da-is-af` | `nl`, `sv`, `no-Bokmål`, `no-Nynorsk`, `da`, `is`, `af` |
+| `pl-cs-sk` | `pl`, `cs`, `sk` |
+| `ro-sq` | `ro`, `sq` |
+| `ta-te-kn-ml` | `ta`, `te`, `kn`, `ml` |
+| `tg` | `tg` |
+| `th-lo` | `th`, `lo` |
+| `tk` | `tk` |
+| `tr-az` | `tr`, `az` |
+| `tt-ba` | `tt`, `ba` |
+| `uz` | `uz` |
+| `vi` | `vi` |
+| `yue` | `yue` |
+| `zh` | `zh-Hans`, `zh-Hant` |
 
 The checked model pack is pinned to upstream commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`. The setup script checks the SHA-256 digest of each compressed and uncompressed file. It does not add model weights to Git.
 
@@ -126,6 +167,14 @@ python scripts/download_tinyasr_models.py --language-pack bn
 ```
 
 The Bengali pack is pinned to an official model revision. The installer checks the compressed and extracted SHA-256 hashes. It is about 34 MiB compressed. Run Bengali transcription with `--language bn` and `--tinyasr-model tinyasr-models/tinyasr-c2e03f26442a/bn.tzf`.
+
+To install another pack, use its ID from the table. For example, Japanese:
+
+```sh
+python3 scripts/download_tinyasr_models.py --language-pack ja
+```
+
+Then pass `--language ja` and the resulting `ja.tzf` path to the pipeline. Every archive and extracted model has a pinned SHA-256 digest. Model files stay outside Git.
 
 Run the existing local diarization pipeline with TinyASR:
 

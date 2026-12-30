@@ -9,6 +9,17 @@ from scripts import download_tinyasr_models as model_setup
 
 
 class TinyAsrModelDownloadTests(unittest.TestCase):
+    def test_every_pack_has_pinned_hashes_and_supported_languages(self):
+        self.assertEqual(len(model_setup.ASR_PACKS), 38)
+        self.assertEqual(set(model_setup.ASR_PACKS), set(model_setup.ASR_LANGUAGES))
+        for pack, asset_name in model_setup.ASR_PACKS.items():
+            with self.subTest(pack=pack):
+                config = model_setup.ASSETS[asset_name]
+                self.assertEqual(config["output"], f"{pack}.tzf")
+                self.assertRegex(config["sha256"], r"^[0-9a-f]{64}$")
+                self.assertRegex(config["output_sha256"], r"^[0-9a-f]{64}$")
+                self.assertTrue(model_setup.ASR_LANGUAGES[pack])
+
     def test_bengali_pack_is_pinned_to_the_official_model_revision(self):
         asset_name = model_setup.ASR_PACKS["bn"]
         config = model_setup.ASSETS[asset_name]
