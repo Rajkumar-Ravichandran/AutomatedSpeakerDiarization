@@ -1,0 +1,2 @@
+-r requirements-tinyasr.txt
+datasets>=4.8,<5
