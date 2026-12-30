@@ -1,4 +1,4 @@
-"""Evaluate TinyASR on a deterministic sample of the FLEURS English test split."""
+"""Evaluate TinyASR on a deterministic sample of a supported FLEURS test split."""
 
 from __future__ import annotations
 
@@ -20,7 +20,18 @@ DATASET_REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 DATASET_ID = "google/fleurs"
 CONFIG = "en_us"
 SPLIT = "test"
-SPLIT_ROWS = 647
+SPLIT_ROWS_BY_CONFIG = {
+    "en_us": 647,
+    "es_419": 908,
+    "it_it": 865,
+    "pt_br": 919,
+}
+LANGUAGE_BY_CONFIG = {
+    "en_us": "en",
+    "es_419": "es",
+    "it_it": "it",
+    "pt_br": "pt",
+}
 WHISPER_MODEL_ID = "Systran/faster-whisper-base"
 WHISPER_REVISION = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
 
@@ -94,9 +105,18 @@ def get_parser() -> argparse.ArgumentParser:
         "--limit",
         type=int,
         default=50,
-        help="number of evenly spaced examples from the 647-row test split (default: 50)",
+        help="number of evenly spaced examples from the selected test split (default: 50)",
     )
-    parser.add_argument("--language", default="en", help="TinyASR language code (default: en)")
+    parser.add_argument(
+        "--config",
+        choices=tuple(SPLIT_ROWS_BY_CONFIG),
+        default=CONFIG,
+        help="FLEURS locale supported by the pinned TinyASR model pack (default: en_us)",
+    )
+    parser.add_argument(
+        "--language",
+        help="TinyASR and Faster Whisper language code (defaults from --config)",
+    )
     parser.add_argument("--beam-size", type=int, default=5)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument(
@@ -121,12 +141,12 @@ def get_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _sample_indices(limit: int) -> list[int]:
-    if not 1 <= limit <= SPLIT_ROWS:
-        raise ValueError(f"--limit must be between 1 and {SPLIT_ROWS}")
+def _sample_indices(limit: int, split_rows: int = SPLIT_ROWS_BY_CONFIG[CONFIG]) -> list[int]:
+    if not 1 <= limit <= split_rows:
+        raise ValueError(f"--limit must be between 1 and {split_rows}")
     if limit == 1:
         return [0]
-    return [round(index * (SPLIT_ROWS - 1) / (limit - 1)) for index in range(limit)]
+    return [round(index * (split_rows - 1) / (limit - 1)) for index in range(limit)]
 
 
 def evaluate(args: argparse.Namespace) -> dict[str, Any]:
@@ -161,10 +181,13 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         whisper_model_load_seconds = time.perf_counter() - model_started
         faster_whisper_version = version("faster-whisper")
         ctranslate2_version = version("ctranslate2")
-    selected = set(_sample_indices(args.limit))
+    config = args.config
+    language = args.language or LANGUAGE_BY_CONFIG[config]
+    split_rows = SPLIT_ROWS_BY_CONFIG[config]
+    selected = set(_sample_indices(args.limit, split_rows))
     rows = load_dataset(
         DATASET_ID,
-        CONFIG,
+        config,
         split=SPLIT,
         revision=DATASET_REVISION,
         streaming=True,
@@ -208,7 +231,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
             tinyasr_started = time.perf_counter()
             segments = transcribe_with_tinyasr(
                 audio_path,
-                language=args.language,
+                language=language,
                 asr_model=args.asr_model,
                 vad_model=args.vad_model,
                 worker=args.worker,
@@ -224,7 +247,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 whisper_started = time.perf_counter()
                 whisper_segments, _ = whisper_model.transcribe(
                     str(audio_path),
-                    language=args.language,
+                    language=language,
                     beam_size=args.whisper_beam_size,
                     best_of=args.whisper_best_of,
                     vad_filter=False,
@@ -253,18 +276,18 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 ),
                 flush=True,
             )
-        if observed != SPLIT_ROWS:
+        if observed != split_rows:
             raise RuntimeError(
-                f"Expected {SPLIT_ROWS} rows in the pinned FLEURS split; found {observed}"
+                f"Expected {split_rows} rows in the pinned FLEURS {config} split; found {observed}"
             )
     elapsed = time.perf_counter() - started
     result: dict[str, Any] = {
         "dataset": DATASET_ID,
         "dataset_revision": DATASET_REVISION,
         "datasets_version": datasets.__version__,
-        "config": CONFIG,
+        "config": config,
         "split": SPLIT,
-        "split_rows": SPLIT_ROWS,
+        "split_rows": split_rows,
         "sample_method": "evenly spaced ordinals from the pinned split, including both endpoints",
         "sample_count": len(examples),
         "examples": examples,
@@ -272,7 +295,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "elapsed_seconds": round(elapsed, 3),
         "tinyasr_inference_seconds": round(tinyasr_inference_seconds, 3),
         "audio_seconds": round(audio_seconds, 3),
-        "tinyasr_language": args.language,
+        "tinyasr_language": language,
         "beam_size": args.beam_size,
         "threads": args.threads,
         "python_version": platform.python_version(),

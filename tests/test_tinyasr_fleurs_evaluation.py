@@ -3,10 +3,13 @@ from __future__ import annotations
 import unittest
 
 from scripts.evaluate_tinyasr_fleurs import (
+    LANGUAGE_BY_CONFIG,
+    SPLIT_ROWS_BY_CONFIG,
     _sample_indices,
     add_scores,
     edit_distance,
     format_metrics,
+    get_parser,
     normalize,
     score_text,
 )
@@ -46,14 +49,30 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
         self.assertEqual(indices[-1], 646)
 
     def test_full_limit_selects_every_split_row_once(self) -> None:
-        self.assertEqual(_sample_indices(647), list(range(647)))
+        for split_rows in SPLIT_ROWS_BY_CONFIG.values():
+            with self.subTest(split_rows=split_rows):
+                self.assertEqual(_sample_indices(split_rows, split_rows), list(range(split_rows)))
 
     def test_sample_indices_reject_out_of_range_limits(self) -> None:
         for limit in (0, 648):
             with self.subTest(limit=limit), self.assertRaisesRegex(
                 ValueError, "between 1 and 647"
             ):
-                _sample_indices(limit)
+                _sample_indices(limit, 647)
+
+    def test_locale_defaults_and_language_mapping(self) -> None:
+        for config, language in LANGUAGE_BY_CONFIG.items():
+            with self.subTest(config=config):
+                args = get_parser().parse_args(["--config", config])
+                self.assertEqual(args.config, config)
+                self.assertIsNone(args.language)
+                self.assertEqual(LANGUAGE_BY_CONFIG[args.config], language)
+
+    def test_locale_row_counts_match_the_pinned_test_splits(self) -> None:
+        self.assertEqual(
+            SPLIT_ROWS_BY_CONFIG,
+            {"en_us": 647, "es_419": 908, "it_it": 865, "pt_br": 919},
+        )
 
 
 if __name__ == "__main__":
