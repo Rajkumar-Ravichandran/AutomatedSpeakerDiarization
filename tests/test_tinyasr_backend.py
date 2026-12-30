@@ -53,6 +53,17 @@ class TinyAsrSegmentationTests(unittest.TestCase):
             ["0 1", "2 3"],
         )
 
+    def test_splits_before_a_word_would_cross_the_maximum_duration(self):
+        words = [
+            {"text": "first", "start": 0.0, "end": 9.5},
+            {"text": "second", "start": 9.6, "end": 10.2},
+        ]
+
+        segments = words_to_segments(words, max_seconds=10, pause_seconds=2)
+
+        self.assertEqual([segment["text"] for segment in segments], ["first", "second"])
+        self.assertTrue(all(segment["end"] - segment["start"] <= 10 for segment in segments))
+
     def test_empty_input_returns_no_segments(self):
         self.assertEqual(words_to_segments([]), [])
 
