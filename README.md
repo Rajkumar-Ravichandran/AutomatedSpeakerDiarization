@@ -196,15 +196,15 @@ python -m scripts.evaluate_tinyasr_fleurs --config pt_br --limit 919 \
 
 The [multilingual comparison](docs/verification/tinyasr-multilingual-fleurs-results.md) reports complete-split scores for the four supported locales. It includes per-recording errors and explains the limits of this read-speech benchmark.
 
-Evaluate the Hindi pack on all 418 rows with the same paired setup:
+Evaluate the Hindi pack on all 418 rows:
 
 ```bash
 python -m scripts.evaluate_tinyasr_fleurs --config hi_in --limit 418 \
-  --threads 4 --compare-whisper \
+  --threads 4 \
   --output docs/verification/tinyasr-fleurs-hi-in-test.json
 ```
 
-The evaluator selects the Hindi model file for `hi_in` by default. Results must be read as a test-set comparison for read Hindi speech. They do not establish performance for other accents, spontaneous speech, noise, or overlapping speakers.
+The evaluator selects the Hindi model file for `hi_in` by default. On the full split, TinyASR measured 13.30% WER and 9.26% CER. See the [result and method](docs/verification/tinyasr-fleurs-hi-in-test.md). This is read Hindi speech. It does not establish performance for all accents, spontaneous speech, noise, or overlapping speakers. Faster Whisper base often returned Latin or Urdu script during sample checks, so its exact-script score is not included as a Hindi baseline.
 
 Cite the [FLEURS paper](https://arxiv.org/abs/2205.12446) when you use its results.
 
