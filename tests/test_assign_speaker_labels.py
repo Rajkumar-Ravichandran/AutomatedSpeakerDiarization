@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import Mock, patch
@@ -122,6 +123,51 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["tinyasr_model_path"], "model.tzf")
         self.assertEqual(run.call_args.kwargs["tinyasr_vad_path"], "vad.onnx")
         frame.to_csv.assert_called_once_with(str(output), index=False)
+
+    def test_segment_embedding_uses_the_existing_resampled_waveform_crop(self):
+        class FakeTensor:
+            def __init__(self, values):
+                self.values = np.asarray(values)
+
+            @property
+            def shape(self):
+                return self.values.shape
+
+            def unsqueeze(self, axis):
+                return FakeTensor(np.expand_dims(self.values, axis))
+
+            def squeeze(self):
+                return FakeTensor(np.squeeze(self.values))
+
+            def cpu(self):
+                return self
+
+            def numpy(self):
+                return self.values
+
+        torch_stub = ModuleType("torch_stub")
+        torch_stub.is_tensor = lambda value: isinstance(value, FakeTensor)
+        torch_stub.tensor = FakeTensor
+        torch_stub.no_grad = nullcontext
+        seen = []
+
+        class FakeEmbeddingModel:
+            def encode_batch(self, values):
+                seen.append(values.values.copy())
+                return FakeTensor([0.25, 0.75])
+
+        with patch.object(self.pipeline, "torch", torch_stub):
+            embedding = self.pipeline.extract_segment_embedding(
+                "unused.wav",
+                {"start": 0.2, "end": 0.5},
+                1.0,
+                FakeEmbeddingModel(),
+                audio_waveform=np.arange(10, dtype=float),
+                sample_rate=10,
+            )
+
+        np.testing.assert_array_equal(seen[0], np.array([[2.0, 3.0, 4.0]]))
+        np.testing.assert_array_equal(embedding, np.array([0.25, 0.75]))
 
     def test_result_timestamps_preserve_subsecond_alignment(self):
         rows = self.pipeline.build_segment_results(

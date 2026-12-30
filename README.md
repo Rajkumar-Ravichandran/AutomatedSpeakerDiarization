@@ -298,7 +298,6 @@ The TinyASR library and its models use Apache-2.0. This project remains under MI
 ## Acknowledgments
 - [SpeechBrain](https://speechbrain.github.io/)
 - [OpenAI Whisper](https://github.com/openai/whisper)
-- [PyAnnote](https://github.com/pyannote/pyannote-audio)
 - [TinyASR](https://github.com/dkaraush/tinyasr)
 
 ## License

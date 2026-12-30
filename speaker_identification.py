@@ -29,13 +29,11 @@ from diarization_utils import (
 
 def load_pipeline_dependencies():
     """Load the model-heavy runtime after CLI help and argument checks complete."""
-    global Audio, EncoderClassifier, KMeans, Segment, cosine_similarity, librosa, np, pd, torch
+    global EncoderClassifier, KMeans, cosine_similarity, librosa, np, pd, torch
     import librosa
     import numpy as np
     import pandas as pd
     import torch
-    from pyannote.audio import Audio
-    from pyannote.core import Segment
     from sklearn.cluster import KMeans
     from sklearn.metrics.pairwise import cosine_similarity
     from speechbrain.inference.classifiers import EncoderClassifier
@@ -115,21 +113,27 @@ def transcribe_audio(
     print(f"Transcription completed. Found {len(formatted_segments)} segments.")
     return formatted_segments
 
-def extract_segment_embedding(audio_file, segment, total_duration, embedding_model):
+def extract_segment_embedding(
+    audio_file,
+    segment,
+    total_duration,
+    embedding_model,
+    *,
+    audio_waveform=None,
+    sample_rate=16000,
+):
     """Extract speaker embedding for a specific segment."""
     try:
-        # Initialize audio processor
-        audio = Audio()
-
-        # Extract start and end times from the segment
-        start = segment['start']
-        end = min(segment['end'], total_duration)  # Ensure end time doesn't exceed total duration
-
-        # Create a segment object
-        segment_obj = Segment(start, end)
-
-        # Crop the waveform for the segment
-        waveform, _sample_rate = audio.crop(audio_file, segment_obj)
+        if audio_waveform is None:
+            audio_waveform, sample_rate = librosa.load(audio_file, sr=16000, mono=True)
+            total_duration = len(audio_waveform) / sample_rate
+        start = max(0.0, float(segment["start"]))
+        end = min(float(segment["end"]), total_duration)
+        start_frame = max(0, int(start * sample_rate))
+        end_frame = min(len(audio_waveform), int(np.ceil(end * sample_rate)))
+        if end_frame <= start_frame:
+            raise ValueError("segment has no audio frames after clipping to the recording")
+        waveform = audio_waveform[start_frame:end_frame]
 
         # Convert to torch tensor if needed
         if not torch.is_tensor(waveform):
@@ -168,7 +172,14 @@ def compute_segment_embeddings(audio_file, segments, embedding_model, return_ind
 
     # Process each segment
     for index, segment in enumerate(segments):
-        embedding = extract_segment_embedding(audio_file, segment, duration, embedding_model)
+        embedding = extract_segment_embedding(
+            audio_file,
+            segment,
+            duration,
+            embedding_model,
+            audio_waveform=waveform,
+            sample_rate=sample_rate,
+        )
         if embedding is not None:
             embeddings.append(embedding)
             valid_indices.append(index)
