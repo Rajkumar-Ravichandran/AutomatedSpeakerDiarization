@@ -18,16 +18,6 @@ import traceback
 from datetime import timedelta
 from pathlib import Path
 
-import librosa
-import numpy as np
-import pandas as pd
-import torch
-from pyannote.audio import Audio
-from pyannote.core import Segment
-from sklearn.cluster import KMeans
-from sklearn.metrics.pairwise import cosine_similarity
-from speechbrain.inference.classifiers import EncoderClassifier
-
 from diarization_utils import (
     can_cluster_embedding_count,
     speaker_labels_from_paths,
@@ -35,6 +25,20 @@ from diarization_utils import (
     validate_known_speaker_embeddings,
     validate_similarity_threshold,
 )
+
+
+def load_pipeline_dependencies():
+    """Load the model-heavy runtime after CLI help and argument checks complete."""
+    global Audio, EncoderClassifier, KMeans, Segment, cosine_similarity, librosa, np, pd, torch
+    import librosa
+    import numpy as np
+    import pandas as pd
+    import torch
+    from pyannote.audio import Audio
+    from pyannote.core import Segment
+    from sklearn.cluster import KMeans
+    from sklearn.metrics.pairwise import cosine_similarity
+    from speechbrain.inference.classifiers import EncoderClassifier
 
 # Step 3: Define helper functions
 
@@ -416,6 +420,14 @@ def main():
         parser.error("--speakers must be at least 1")
     if args.backend == "tinyasr" and (not args.tinyasr_model or not args.tinyasr_vad):
         parser.error("TinyASR requires --tinyasr-model and --tinyasr-vad")
+
+    try:
+        load_pipeline_dependencies()
+    except ImportError as error:
+        parser.error(
+            "pipeline dependencies are missing; install requirements-pipeline.txt "
+            f"({error})"
+        )
 
     print("Loading speaker embedding model...")
     embedding_model = EncoderClassifier.from_hparams(

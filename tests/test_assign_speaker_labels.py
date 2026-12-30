@@ -1,6 +1,8 @@
 import importlib.util
+import subprocess
 import sys
 import unittest
+from pathlib import Path
 from types import ModuleType
 from unittest.mock import patch
 
@@ -58,6 +60,7 @@ def load_assign_speaker_labels():
     loaded_module = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, fake_modules):
         spec.loader.exec_module(loaded_module)
+        loaded_module.load_pipeline_dependencies()
     return loaded_module
 
 
@@ -70,6 +73,19 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
     def test_rejects_empty_known_speaker_references(self):
         with self.assertRaisesRegex(ValueError, "at least one known-speaker embedding"):
             self.assign_speaker_labels({0: np.array([1.0, 0.0])}, {})
+
+    def test_cli_help_runs_without_model_stack_installed(self):
+        script = Path(__file__).parents[1] / "speaker_identification.py"
+        result = subprocess.run(
+            [sys.executable, str(script), "--help"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--audio", result.stdout)
+        self.assertIn("--speaker-ref", result.stdout)
 
     def test_result_timestamps_preserve_subsecond_alignment(self):
         rows = self.pipeline.build_segment_results(

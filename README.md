@@ -192,6 +192,8 @@ python3 speaker_identification.py \
 
 This command groups the recording into three anonymous speaker clusters. Add one `--speaker-ref path/to/name.wav` option per known speaker to compare clusters with reference voices. The reference filename becomes the speaker label. The CSV contains segment times, text, cluster IDs, and speaker labels. The pipeline downloads its separate SpeechBrain speaker-embedding model the first time it runs.
 
+Run `python3 speaker_identification.py --help` to view CLI options without installing or loading the model stack.
+
 The worker accepts 16 kHz mono audio and emits timed words. The Python adapter reads recordings in bounded chunks, downmixes stereo audio, and resamples to 16 kHz while it sends samples to the worker. It does not load a complete recording into memory for transcription. The thread count is configurable; use one thread for low CPU use or test higher counts on the target device. The adapter groups words at sentence endings, long pauses, and a 15-second limit. These groups feed the existing speaker-embedding step. The model does not perform speaker diarization.
 
 For local language detection, install the optional 4.4 MB TinyLID model and set `--language auto`:
