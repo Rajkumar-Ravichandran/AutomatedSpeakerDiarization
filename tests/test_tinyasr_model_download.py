@@ -9,6 +9,23 @@ from scripts import download_tinyasr_models as model_setup
 
 
 class TinyAsrModelDownloadTests(unittest.TestCase):
+    def test_bengali_pack_is_pinned_to_the_official_model_revision(self):
+        asset_name = model_setup.ASR_PACKS["bn"]
+        config = model_setup.ASSETS[asset_name]
+        self.assertEqual(asset_name, "bn.tzf.gz")
+        self.assertIn(
+            "/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/",
+            config["url"],
+        )
+        self.assertEqual(
+            config["sha256"],
+            "acf676cdf33b97072f83224a5af7af105f1a4d86d7e448b6a4afc5d387cba791",
+        )
+        self.assertEqual(
+            config["output_sha256"],
+            "4ffebaba81f6b29ea4a17e36c7027469b582ef53bd813c640176db3418bb8d04",
+        )
+
     def test_installs_verified_models_as_one_versioned_directory(self):
         raw = b"test model bytes"
         compressed = gzip.compress(raw)

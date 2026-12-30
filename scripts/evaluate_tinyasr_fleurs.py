@@ -25,6 +25,7 @@ SPLIT_ROWS_BY_CONFIG = {
     "it_it": 865,
     "pt_br": 919,
     "hi_in": 418,
+    "bn_in": 920,
 }
 LANGUAGE_BY_CONFIG = {
     "en_us": "en",
@@ -32,6 +33,7 @@ LANGUAGE_BY_CONFIG = {
     "it_it": "it",
     "pt_br": "pt",
     "hi_in": "hi",
+    "bn_in": "bn",
 }
 ASR_MODEL_BY_CONFIG = {
     "en_us": "en-es-it-pt.tzf",
@@ -39,6 +41,7 @@ ASR_MODEL_BY_CONFIG = {
     "it_it": "en-es-it-pt.tzf",
     "pt_br": "en-es-it-pt.tzf",
     "hi_in": "hi-mr-ur.tzf",
+    "bn_in": "bn.tzf",
 }
 WHISPER_MODEL_ID = "Systran/faster-whisper-base"
 WHISPER_REVISION = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"

@@ -41,12 +41,21 @@ ASSETS = {
         "max_compressed_bytes": 45 * 1024 * 1024,
         "max_output_bytes": 80 * 1024 * 1024,
     },
+    "bn.tzf.gz": {
+        "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/bn.tzf.gz",
+        "sha256": "acf676cdf33b97072f83224a5af7af105f1a4d86d7e448b6a4afc5d387cba791",
+        "output": "bn.tzf",
+        "output_sha256": "4ffebaba81f6b29ea4a17e36c7027469b582ef53bd813c640176db3418bb8d04",
+        "max_compressed_bytes": 40 * 1024 * 1024,
+        "max_output_bytes": 80 * 1024 * 1024,
+    },
 }
 VAD_ASSET = "silero_vad.onnx.gz"
 LANGUAGE_ID_ASSET = "tinylid.bin.gz"
 ASR_PACKS = {
     "en-es-it-pt": "en-es-it-pt.tzf.gz",
     "hi-mr-ur": "hi-mr-ur.tzf.gz",
+    "bn": "bn.tzf.gz",
 }
 
 
@@ -59,9 +68,12 @@ def sha256_file(path: Path) -> str:
 
 
 def download_asset(name: str, config: dict[str, str | int], destination: Path) -> None:
-    url = (
-        "https://raw.githubusercontent.com/dkaraush/tinyasr/"
-        f"{UPSTREAM_COMMIT}/models/{name}"
+    url = str(
+        config.get(
+            "url",
+            "https://raw.githubusercontent.com/dkaraush/tinyasr/"
+            f"{UPSTREAM_COMMIT}/models/{name}",
+        )
     )
     request = urllib.request.Request(
         url, headers={"User-Agent": "speaker-diarization-model-setup/1"}
@@ -73,7 +85,10 @@ def download_asset(name: str, config: dict[str, str | int], destination: Path) -
         destination.open("wb") as target,
     ):
         host = urllib.parse.urlparse(response.geturl()).hostname
-        if host != "raw.githubusercontent.com":
+        allowed_hosts = {"raw.githubusercontent.com", "huggingface.co"}
+        if host not in allowed_hosts and not (
+            host is not None and host.endswith(".cdn.hf.co")
+        ):
             raise RuntimeError(f"unexpected model download host: {host}")
         while True:
             chunk = response.read(1024 * 1024)
