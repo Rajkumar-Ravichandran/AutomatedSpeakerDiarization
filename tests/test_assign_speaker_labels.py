@@ -1,8 +1,12 @@
 import importlib.util
+import subprocess
 import sys
+import tempfile
 import unittest
+from contextlib import nullcontext
+from pathlib import Path
 from types import ModuleType
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -58,6 +62,7 @@ def load_assign_speaker_labels():
     loaded_module = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, fake_modules):
         spec.loader.exec_module(loaded_module)
+        loaded_module.load_pipeline_dependencies()
     return loaded_module
 
 
@@ -70,6 +75,99 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
     def test_rejects_empty_known_speaker_references(self):
         with self.assertRaisesRegex(ValueError, "at least one known-speaker embedding"):
             self.assign_speaker_labels({0: np.array([1.0, 0.0])}, {})
+
+    def test_cli_help_runs_without_model_stack_installed(self):
+        script = Path(__file__).parents[1] / "speaker_identification.py"
+        result = subprocess.run(
+            [sys.executable, str(script), "--help"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--audio", result.stdout)
+        self.assertIn("--speaker-ref", result.stdout)
+
+    def test_cli_runs_one_local_tinyasr_recording_and_writes_csv(self):
+        with tempfile.TemporaryDirectory() as directory:
+            audio = Path(directory) / "meeting.wav"
+            output = Path(directory) / "meeting.csv"
+            audio.touch()
+            frame = Mock()
+            model_loader = Mock()
+            with (
+                patch.object(self.pipeline, "load_pipeline_dependencies"),
+                patch.object(self.pipeline, "EncoderClassifier", model_loader),
+                patch.object(self.pipeline, "load_known_speaker_embeddings", return_value={}),
+                patch.object(self.pipeline, "run_pipeline", return_value=(frame, 4, None, {})) as run,
+                patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "speaker_identification.py",
+                        "--audio", str(audio),
+                        "--backend", "tinyasr",
+                        "--tinyasr-model", "model.tzf",
+                        "--tinyasr-vad", "vad.onnx",
+                        "--output", str(output),
+                    ],
+                ),
+            ):
+                self.pipeline.main()
+
+        model_loader.from_hparams.assert_called_once()
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0], str(audio))
+        self.assertEqual(run.call_args.kwargs["transcription_backend"], "tinyasr")
+        self.assertEqual(run.call_args.kwargs["tinyasr_model_path"], "model.tzf")
+        self.assertEqual(run.call_args.kwargs["tinyasr_vad_path"], "vad.onnx")
+        frame.to_csv.assert_called_once_with(str(output), index=False)
+
+    def test_segment_embedding_uses_the_existing_resampled_waveform_crop(self):
+        class FakeTensor:
+            def __init__(self, values):
+                self.values = np.asarray(values)
+
+            @property
+            def shape(self):
+                return self.values.shape
+
+            def unsqueeze(self, axis):
+                return FakeTensor(np.expand_dims(self.values, axis))
+
+            def squeeze(self):
+                return FakeTensor(np.squeeze(self.values))
+
+            def cpu(self):
+                return self
+
+            def numpy(self):
+                return self.values
+
+        torch_stub = ModuleType("torch_stub")
+        torch_stub.is_tensor = lambda value: isinstance(value, FakeTensor)
+        torch_stub.tensor = FakeTensor
+        torch_stub.no_grad = nullcontext
+        seen = []
+
+        class FakeEmbeddingModel:
+            def encode_batch(self, values):
+                seen.append(values.values.copy())
+                return FakeTensor([0.25, 0.75])
+
+        with patch.object(self.pipeline, "torch", torch_stub):
+            embedding = self.pipeline.extract_segment_embedding(
+                "unused.wav",
+                {"start": 0.2, "end": 0.5},
+                1.0,
+                FakeEmbeddingModel(),
+                audio_waveform=np.arange(10, dtype=float),
+                sample_rate=10,
+            )
+
+        np.testing.assert_array_equal(seen[0], np.array([[2.0, 3.0, 4.0]]))
+        np.testing.assert_array_equal(embedding, np.array([0.25, 0.75]))
 
     def test_result_timestamps_preserve_subsecond_alignment(self):
         rows = self.pipeline.build_segment_results(
@@ -175,6 +273,9 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
             def __init__(self, rows):
                 self.rows = rows
 
+            def __getitem__(self, columns):
+                return [{column: row[column] for column in columns} for row in self.rows]
+
         self.pipeline.pd.DataFrame = FakeDataFrame
         with (
             patch.object(self.pipeline, "transcribe_audio", return_value=segments),
@@ -196,6 +297,38 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
         self.assertEqual([row["Speaker_ID"] for row in frame.rows], ["Unknown", "Unknown"])
         self.assertEqual([row["Cluster"] for row in frame.rows], [None, None])
         self.assertIsNone(centroids)
+        self.assertEqual(scores, {})
+
+    def test_run_pipeline_supports_anonymous_clusters_without_reference_recordings(self):
+        segments = [
+            {"start": 0.0, "end": 1.0, "text": "first speaker"},
+            {"start": 1.0, "end": 2.0, "text": "second speaker"},
+        ]
+
+        class FakeDataFrame:
+            def __init__(self, rows):
+                self.rows = rows
+
+            def __getitem__(self, columns):
+                return [{column: row[column] for column in columns} for row in self.rows]
+
+        with (
+            patch.object(self.pipeline, "transcribe_audio", return_value=segments),
+            patch.object(
+                self.pipeline,
+                "compute_segment_embeddings",
+                return_value=(np.array([[1.0, 0.0], [0.0, 1.0]]), 2.0, [0, 1]),
+            ),
+            patch.object(self.pipeline, "cluster_embeddings", return_value=(np.array([0, 1]), np.eye(2))),
+        ):
+            self.pipeline.pd.DataFrame = FakeDataFrame
+            frame, count, _centroids, scores = self.pipeline.run_pipeline(
+                "offline.wav", embedding_model=object(), known_speaker_embeddings={}, n_clusters=2
+            )
+
+        self.assertEqual(count, 2)
+        self.assertEqual([row["Cluster"] for row in frame.rows], [0, 1])
+        self.assertEqual([row["Speaker_ID"] for row in frame.rows], ["Unknown", "Unknown"])
         self.assertEqual(scores, {})
 
 
