@@ -6,7 +6,6 @@ import argparse
 import hashlib
 import json
 import platform
-import re
 import tempfile
 import time
 import unicodedata
@@ -46,9 +45,20 @@ WHISPER_REVISION = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
 
 
 def normalize(text: str) -> str:
-    """Return lowercase Unicode word tokens with punctuation removed."""
+    """Return normalized Unicode word tokens and retain combining marks."""
     normalized = unicodedata.normalize("NFKC", text).casefold()
-    return " ".join(re.findall(r"[^\W_]+", normalized, flags=re.UNICODE))
+    words: list[str] = []
+    current: list[str] = []
+    for character in normalized:
+        category = unicodedata.category(character)
+        if category[0] in {"L", "N", "M"}:
+            current.append(character)
+        elif current:
+            words.append("".join(current))
+            current.clear()
+    if current:
+        words.append("".join(current))
+    return " ".join(words)
 
 
 def edit_distance(reference: Sequence[Any], hypothesis: Sequence[Any]) -> int:

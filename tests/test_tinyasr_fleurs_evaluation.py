@@ -22,6 +22,7 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
             ("The café—OPEN!", "the café open"),
             ("don't  stop", "don t stop"),
             ("你好，世界！", "你好 世界"),
+            ("यह एक अच्छा वाक्य है।", "यह एक अच्छा वाक्य है"),
             ("", ""),
         ]
         for text, expected in cases:
