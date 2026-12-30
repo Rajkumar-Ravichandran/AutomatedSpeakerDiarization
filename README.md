@@ -142,6 +142,8 @@ python -m scripts.evaluate_tinyasr_fleurs --limit 647 --threads 4 \
 
 The default uses 50 evenly spaced rows from the pinned split. The full split takes longer. The evaluator requires the TinyASR worker and verified local models from the setup steps above. It stores per-row error counts and aggregate metrics, not the dataset audio or transcripts.
 
+The full run measured 11.82% WER and 6.74% CER across 647 recordings. See the [full result and method](docs/verification/tinyasr-fleurs-en-us-test.md). This is read English speech; it does not establish performance on spontaneous speech, noisy recordings, overlapping speakers, or other languages.
+
 Cite the [FLEURS paper](https://arxiv.org/abs/2205.12446) when you use its results.
 
 The TinyASR library and its models use Apache-2.0. This project remains under MIT. See the [upstream license and model notes](https://github.com/dkaraush/tinyasr#license) before redistributing model files or a packaged application.
