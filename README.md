@@ -100,16 +100,24 @@ source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 ```
 
-The pipeline can use TinyASR instead of faster-whisper for on-device transcription. It needs no speech API key. Audio stays on the local device during recognition. You can select English, Spanish, Italian, or Portuguese. You can also install the optional TinyLID model to detect one of those four languages locally.
+The pipeline can use TinyASR instead of faster-whisper for on-device transcription. It needs no speech API key. Audio stays on the local device during recognition. The default pack supports English, Spanish, Italian, and Portuguese. An optional pack supports Hindi, Marathi, and Urdu. TinyLID currently detects only one of the four default-pack languages; set a language code such as `hi` for the Hindi pack.
 
 The checked model pack is pinned to upstream commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`. The setup script checks the SHA-256 digest of each compressed and uncompressed file. It does not add model weights to Git.
 
-Install [Rust with rustup](https://rustup.rs/). This repo pins Rust 1.101.0 in `rust-toolchain.toml`. Then build the worker and download the English-capable model pack:
+Install [Rust with rustup](https://rustup.rs/). This repo pins Rust 1.101.0 in `rust-toolchain.toml`. Then build the worker and download the default model pack:
 
 ```bash
 cargo build --release --manifest-path native/tinyasr-worker/Cargo.toml
 python3 scripts/download_tinyasr_models.py
 ```
+
+To add the Hindi, Marathi, and Urdu pack to the same versioned model directory, run:
+
+```bash
+python3 scripts/download_tinyasr_models.py --language-pack hi-mr-ur
+```
+
+The installer verifies both compressed and extracted files. If the default pack is already installed, this command adds the new pack and keeps the default pack. A fresh model folder contains only the selected pack and the shared VAD model. The Hindi, Marathi, and Urdu file is 42,916,681 bytes (about 40.9 MiB) after extraction. Run Hindi transcription with `--language hi` and `--tinyasr-model tinyasr-models/tinyasr-c2e03f26442a/hi-mr-ur.tzf`.
 
 Run the existing local diarization pipeline with TinyASR:
 
@@ -146,7 +154,7 @@ The English, Spanish, Italian, and Portuguese model pack is 36,923,569 bytes (ab
 
 ### Evaluate TinyASR on public speech data
 
-The independent evaluator uses the English test split from [Google FLEURS](https://huggingface.co/datasets/google/fleurs), licensed CC BY 4.0. It pins the dataset revision, evaluates evenly spaced rows, and reports word error rate (WER) and character error rate (CER). It does not use TinyASR's own benchmark data.
+The independent evaluator uses pinned test splits from [Google FLEURS](https://huggingface.co/datasets/google/fleurs), licensed CC BY 4.0. It pins the dataset revision, evaluates evenly spaced rows, and reports word error rate (WER) and character error rate (CER). It does not use TinyASR's own benchmark data.
 
 Install the evaluation dependency and run all 647 rows in the pinned split:
 
@@ -187,6 +195,16 @@ python -m scripts.evaluate_tinyasr_fleurs --config pt_br --limit 919 \
 ```
 
 The [multilingual comparison](docs/verification/tinyasr-multilingual-fleurs-results.md) reports complete-split scores for the four supported locales. It includes per-recording errors and explains the limits of this read-speech benchmark.
+
+Evaluate the Hindi pack on all 418 rows:
+
+```bash
+python -m scripts.evaluate_tinyasr_fleurs --config hi_in --limit 418 \
+  --threads 4 \
+  --output docs/verification/tinyasr-fleurs-hi-in-test.json
+```
+
+The evaluator selects the Hindi model file for `hi_in` by default. On the full split, TinyASR measured 13.30% WER and 9.26% CER. See the [result and method](docs/verification/tinyasr-fleurs-hi-in-test.md). This is read Hindi speech. It does not establish performance for all accents, spontaneous speech, noise, or overlapping speakers. Faster Whisper base often returned Latin or Urdu script during sample checks, so its exact-script score is not included as a Hindi baseline.
 
 Cite the [FLEURS paper](https://arxiv.org/abs/2205.12446) when you use its results.
 

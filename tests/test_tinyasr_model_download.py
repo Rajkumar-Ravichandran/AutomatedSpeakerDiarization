@@ -29,7 +29,8 @@ class TinyAsrModelDownloadTests(unittest.TestCase):
             with (
                 patch.object(model_setup, "UPSTREAM_COMMIT", "abc123def456"),
                 patch.object(model_setup, "ASSETS", config),
-                patch.object(model_setup, "BASE_ASSETS", tuple(config)),
+                patch.object(model_setup, "ASR_PACKS", {"en-es-it-pt": "test.tzf.gz"}),
+                patch.object(model_setup, "VAD_ASSET", "test.tzf.gz"),
                 patch.object(model_setup, "download_asset", side_effect=write_fixture),
             ):
                 installed = model_setup.install_models(Path(temporary) / "models")
@@ -39,22 +40,47 @@ class TinyAsrModelDownloadTests(unittest.TestCase):
             self.assertFalse((installed / "test.tzf.gz").exists())
 
     def test_optional_language_model_can_extend_an_existing_install(self):
-        asr = b"asr"; vad = b"vad"; lid = b"language-id"
+        asr = b"asr"
+        vad = b"vad"
+        lid = b"language-id"
         base_config = {
-            "asr.gz": {"sha256": "unused", "output": "asr.bin", "output_sha256": hashlib.sha256(asr).hexdigest(), "max_compressed_bytes": 1000, "max_output_bytes": 1000},
-            "vad.gz": {"sha256": "unused", "output": "vad.bin", "output_sha256": hashlib.sha256(vad).hexdigest(), "max_compressed_bytes": 1000, "max_output_bytes": 1000},
+            "asr.gz": {
+                "sha256": "unused",
+                "output": "asr.bin",
+                "output_sha256": hashlib.sha256(asr).hexdigest(),
+                "max_compressed_bytes": 1000,
+                "max_output_bytes": 1000,
+            },
+            "vad.gz": {
+                "sha256": "unused",
+                "output": "vad.bin",
+                "output_sha256": hashlib.sha256(vad).hexdigest(),
+                "max_compressed_bytes": 1000,
+                "max_output_bytes": 1000,
+            },
         }
-        lid_config = {"lid.gz": {"sha256": "unused", "output": "lid.bin", "output_sha256": hashlib.sha256(lid).hexdigest(), "max_compressed_bytes": 1000, "max_output_bytes": 1000}}
+        lid_config = {
+            "lid.gz": {
+                "sha256": "unused",
+                "output": "lid.bin",
+                "output_sha256": hashlib.sha256(lid).hexdigest(),
+                "max_compressed_bytes": 1000,
+                "max_output_bytes": 1000,
+            }
+        }
 
         def write_fixture(name, _config, destination):
-            destination.write_bytes(gzip.compress({"asr.gz": asr, "vad.gz": vad, "lid.gz": lid}[name]))
+            destination.write_bytes(
+                gzip.compress({"asr.gz": asr, "vad.gz": vad, "lid.gz": lid}[name])
+            )
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             with (
                 patch.object(model_setup, "UPSTREAM_COMMIT", "abc123def456"),
                 patch.object(model_setup, "ASSETS", {**base_config, **lid_config}),
-                patch.object(model_setup, "BASE_ASSETS", tuple(base_config)),
+                patch.object(model_setup, "ASR_PACKS", {"en-es-it-pt": "asr.gz"}),
+                patch.object(model_setup, "VAD_ASSET", "vad.gz"),
                 patch.object(model_setup, "LANGUAGE_ID_ASSET", "lid.gz"),
                 patch.object(model_setup, "download_asset", side_effect=write_fixture),
             ):
@@ -83,10 +109,60 @@ class TinyAsrModelDownloadTests(unittest.TestCase):
             with (
                 patch.object(model_setup, "UPSTREAM_COMMIT", "abc123def456"),
                 patch.object(model_setup, "ASSETS", config),
-                patch.object(model_setup, "BASE_ASSETS", tuple(config)),
+                patch.object(model_setup, "ASR_PACKS", {"en-es-it-pt": "test.tzf.gz"}),
+                patch.object(model_setup, "VAD_ASSET", "test.tzf.gz"),
                 self.assertRaises(FileExistsError),
             ):
                 model_setup.install_models(root)
+
+    def test_language_pack_selects_and_adds_asr_pack_to_existing_install(self):
+        asr_en = b"english"
+        asr_hi = b"hindi-marathi-urdu"
+        vad = b"vad"
+        config = {
+            "en.gz": {
+                "sha256": "unused",
+                "output": "en.tzf",
+                "output_sha256": hashlib.sha256(asr_en).hexdigest(),
+                "max_compressed_bytes": 1000,
+                "max_output_bytes": 1000,
+            },
+            "hi.gz": {
+                "sha256": "unused",
+                "output": "hi.tzf",
+                "output_sha256": hashlib.sha256(asr_hi).hexdigest(),
+                "max_compressed_bytes": 1000,
+                "max_output_bytes": 1000,
+            },
+            "vad.gz": {
+                "sha256": "unused",
+                "output": "vad.onnx",
+                "output_sha256": hashlib.sha256(vad).hexdigest(),
+                "max_compressed_bytes": 1000,
+                "max_output_bytes": 1000,
+            },
+        }
+        payloads = {"en.gz": asr_en, "hi.gz": asr_hi, "vad.gz": vad}
+
+        def write_fixture(name, _config, destination):
+            destination.write_bytes(gzip.compress(payloads[name]))
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with (
+                patch.object(model_setup, "UPSTREAM_COMMIT", "abc123def456"),
+                patch.object(model_setup, "ASSETS", config),
+                patch.object(
+                    model_setup, "ASR_PACKS", {"en-es-it-pt": "en.gz", "hi": "hi.gz"}
+                ),
+                patch.object(model_setup, "VAD_ASSET", "vad.gz"),
+                patch.object(model_setup, "download_asset", side_effect=write_fixture),
+            ):
+                installed = model_setup.install_models(root)
+                model_setup.install_models(root, language_pack="hi")
+            self.assertEqual((installed / "en.tzf").read_bytes(), asr_en)
+            self.assertEqual((installed / "hi.tzf").read_bytes(), asr_hi)
+            self.assertEqual((installed / "vad.onnx").read_bytes(), vad)
 
 
 if __name__ == "__main__":

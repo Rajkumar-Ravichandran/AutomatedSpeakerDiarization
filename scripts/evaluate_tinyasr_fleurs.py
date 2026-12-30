@@ -6,7 +6,6 @@ import argparse
 import hashlib
 import json
 import platform
-import re
 import tempfile
 import time
 import unicodedata
@@ -25,21 +24,41 @@ SPLIT_ROWS_BY_CONFIG = {
     "es_419": 908,
     "it_it": 865,
     "pt_br": 919,
+    "hi_in": 418,
 }
 LANGUAGE_BY_CONFIG = {
     "en_us": "en",
     "es_419": "es",
     "it_it": "it",
     "pt_br": "pt",
+    "hi_in": "hi",
+}
+ASR_MODEL_BY_CONFIG = {
+    "en_us": "en-es-it-pt.tzf",
+    "es_419": "en-es-it-pt.tzf",
+    "it_it": "en-es-it-pt.tzf",
+    "pt_br": "en-es-it-pt.tzf",
+    "hi_in": "hi-mr-ur.tzf",
 }
 WHISPER_MODEL_ID = "Systran/faster-whisper-base"
 WHISPER_REVISION = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
 
 
 def normalize(text: str) -> str:
-    """Return lowercase Unicode word tokens with punctuation removed."""
+    """Return normalized Unicode word tokens and retain combining marks."""
     normalized = unicodedata.normalize("NFKC", text).casefold()
-    return " ".join(re.findall(r"[^\W_]+", normalized, flags=re.UNICODE))
+    words: list[str] = []
+    current: list[str] = []
+    for character in normalized:
+        category = unicodedata.category(character)
+        if category[0] in {"L", "N", "M"}:
+            current.append(character)
+        elif current:
+            words.append("".join(current))
+            current.clear()
+    if current:
+        words.append("".join(current))
+    return " ".join(words)
 
 
 def edit_distance(reference: Sequence[Any], hypothesis: Sequence[Any]) -> int:
@@ -122,7 +141,7 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--asr-model",
         type=Path,
-        default=Path("tinyasr-models/tinyasr-c2e03f26442a/en-es-it-pt.tzf"),
+        default=None,
     )
     parser.add_argument(
         "--vad-model",
@@ -137,11 +156,15 @@ def get_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--whisper-beam-size", type=int, default=5)
     parser.add_argument("--whisper-best-of", type=int, default=5)
-    parser.add_argument("--output", type=Path, help="write the result JSON to this path")
+    parser.add_argument(
+        "--output", type=Path, help="write the result JSON to this path"
+    )
     return parser
 
 
-def _sample_indices(limit: int, split_rows: int = SPLIT_ROWS_BY_CONFIG[CONFIG]) -> list[int]:
+def _sample_indices(
+    limit: int, split_rows: int = SPLIT_ROWS_BY_CONFIG[CONFIG]
+) -> list[int]:
     if not 1 <= limit <= split_rows:
         raise ValueError(f"--limit must be between 1 and {split_rows}")
     if limit == 1:
@@ -183,6 +206,10 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         ctranslate2_version = version("ctranslate2")
     config = args.config
     language = args.language or LANGUAGE_BY_CONFIG[config]
+    if args.asr_model is None:
+        args.asr_model = Path(
+            f"tinyasr-models/tinyasr-c2e03f26442a/{ASR_MODEL_BY_CONFIG[config]}"
+        )
     split_rows = SPLIT_ROWS_BY_CONFIG[config]
     selected = set(_sample_indices(args.limit, split_rows))
     rows = load_dataset(
@@ -225,7 +252,9 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 raise TypeError(f"FLEURS row {ordinal} has no embedded audio bytes")
             audio_path = temp_dir / f"fleurs-{ordinal:04d}.wav"
             audio_path.write_bytes(audio["bytes"])
-            reference = normalize(str(row.get("transcription") or row.get("raw_transcription") or ""))
+            reference = normalize(
+                str(row.get("transcription") or row.get("raw_transcription") or "")
+            )
             if not reference:
                 raise RuntimeError(f"FLEURS row {ordinal} has an empty reference")
             tinyasr_started = time.perf_counter()
@@ -239,10 +268,16 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 threads=args.threads,
             )
             tinyasr_inference_seconds += time.perf_counter() - tinyasr_started
-            hypothesis = normalize(" ".join(str(segment["text"]) for segment in segments))
+            hypothesis = normalize(
+                " ".join(str(segment["text"]) for segment in segments)
+            )
             tinyasr_score = score_text(reference, hypothesis)
             add_scores(tinyasr_totals, tinyasr_score)
-            example = {"ordinal": ordinal, "id": row.get("id"), "tinyasr": tinyasr_score}
+            example = {
+                "ordinal": ordinal,
+                "id": row.get("id"),
+                "tinyasr": tinyasr_score,
+            }
             if whisper_model is not None:
                 whisper_started = time.perf_counter()
                 whisper_segments, _ = whisper_model.transcribe(
@@ -252,7 +287,9 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                     best_of=args.whisper_best_of,
                     vad_filter=False,
                 )
-                whisper_hypothesis = normalize(" ".join(segment.text for segment in whisper_segments))
+                whisper_hypothesis = normalize(
+                    " ".join(segment.text for segment in whisper_segments)
+                )
                 whisper_inference_seconds += time.perf_counter() - whisper_started
                 whisper_score = score_text(reference, whisper_hypothesis)
                 add_scores(whisper_totals, whisper_score)
