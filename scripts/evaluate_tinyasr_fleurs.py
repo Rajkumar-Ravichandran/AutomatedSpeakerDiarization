@@ -21,6 +21,8 @@ DATASET_ID = "google/fleurs"
 CONFIG = "en_us"
 SPLIT = "test"
 SPLIT_ROWS = 647
+WHISPER_MODEL_ID = "Systran/faster-whisper-base"
+WHISPER_REVISION = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
 
 
 def normalize(text: str) -> str:
@@ -56,6 +58,36 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def score_text(reference: str, hypothesis: str) -> dict[str, int]:
+    reference_words = reference.split()
+    hypothesis_words = hypothesis.split()
+    reference_characters = "".join(reference_words)
+    hypothesis_characters = "".join(hypothesis_words)
+    return {
+        "word_errors": edit_distance(reference_words, hypothesis_words),
+        "reference_words": len(reference_words),
+        "character_errors": edit_distance(reference_characters, hypothesis_characters),
+        "reference_characters": len(reference_characters),
+    }
+
+
+def add_scores(total: dict[str, int], current: dict[str, int]) -> None:
+    for field in total:
+        total[field] += current[field]
+
+
+def format_metrics(total: dict[str, int]) -> dict[str, int | float | None]:
+    return {
+        **total,
+        "wer": total["word_errors"] / total["reference_words"]
+        if total["reference_words"]
+        else None,
+        "cer": total["character_errors"] / total["reference_characters"]
+        if total["reference_characters"]
+        else None,
+    }
+
+
 def get_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -65,7 +97,7 @@ def get_parser() -> argparse.ArgumentParser:
         help="number of evenly spaced examples from the 647-row test split (default: 50)",
     )
     parser.add_argument("--language", default="en", help="TinyASR language code (default: en)")
-    parser.add_argument("--beam-size", type=int, default=4)
+    parser.add_argument("--beam-size", type=int, default=5)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument(
         "--asr-model",
@@ -78,6 +110,13 @@ def get_parser() -> argparse.ArgumentParser:
         default=Path("tinyasr-models/tinyasr-c2e03f26442a/silero_vad.onnx"),
     )
     parser.add_argument("--worker", type=Path)
+    parser.add_argument(
+        "--compare-whisper",
+        action="store_true",
+        help="also score the pinned Faster Whisper base model on the same recordings",
+    )
+    parser.add_argument("--whisper-beam-size", type=int, default=5)
+    parser.add_argument("--whisper-best-of", type=int, default=5)
     parser.add_argument("--output", type=Path, help="write the result JSON to this path")
     return parser
 
@@ -98,6 +137,30 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         raise RuntimeError(
             "FLEURS evaluation needs the optional package; install requirements-evaluation.txt"
         ) from error
+    whisper_model = None
+    whisper_model_load_seconds = 0.0
+    faster_whisper_version = None
+    ctranslate2_version = None
+    if args.compare_whisper:
+        try:
+            from importlib.metadata import version
+
+            from faster_whisper import WhisperModel
+        except ImportError as error:
+            raise RuntimeError(
+                "Whisper comparison needs faster-whisper; install requirements-evaluation.txt"
+            ) from error
+        model_started = time.perf_counter()
+        whisper_model = WhisperModel(
+            "base",
+            device="cpu",
+            compute_type="int8",
+            cpu_threads=args.threads,
+            revision=WHISPER_REVISION,
+        )
+        whisper_model_load_seconds = time.perf_counter() - model_started
+        faster_whisper_version = version("faster-whisper")
+        ctranslate2_version = version("ctranslate2")
     selected = set(_sample_indices(args.limit))
     rows = load_dataset(
         DATASET_ID,
@@ -107,10 +170,24 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         streaming=True,
     ).cast_column("audio", Audio(decode=False))
 
-    word_errors = 0
-    reference_words = 0
-    character_errors = 0
-    reference_characters = 0
+    tinyasr_totals = {
+        "word_errors": 0,
+        "reference_words": 0,
+        "character_errors": 0,
+        "reference_characters": 0,
+    }
+    whisper_totals = {
+        "word_errors": 0,
+        "reference_words": 0,
+        "character_errors": 0,
+        "reference_characters": 0,
+    }
+    tinyasr_inference_seconds = 0.0
+    whisper_inference_seconds = 0.0
+    audio_seconds = 0.0
+    whisper_better_rows = 0
+    whisper_equal_rows = 0
+    whisper_worse_rows = 0
     examples: list[dict[str, Any]] = []
     started = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="tinyasr-fleurs-") as directory:
@@ -128,6 +205,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
             reference = normalize(str(row.get("transcription") or row.get("raw_transcription") or ""))
             if not reference:
                 raise RuntimeError(f"FLEURS row {ordinal} has an empty reference")
+            tinyasr_started = time.perf_counter()
             segments = transcribe_with_tinyasr(
                 audio_path,
                 language=args.language,
@@ -137,30 +215,42 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 beam_size=args.beam_size,
                 threads=args.threads,
             )
+            tinyasr_inference_seconds += time.perf_counter() - tinyasr_started
             hypothesis = normalize(" ".join(str(segment["text"]) for segment in segments))
-            ref_words = reference.split()
-            hyp_words = hypothesis.split()
-            current_word_errors = edit_distance(ref_words, hyp_words)
-            ref_characters = "".join(ref_words)
-            hyp_characters = "".join(hyp_words)
-            current_character_errors = edit_distance(ref_characters, hyp_characters)
-            word_errors += current_word_errors
-            reference_words += len(ref_words)
-            character_errors += current_character_errors
-            reference_characters += len(ref_characters)
-            examples.append(
-                {
-                    "ordinal": ordinal,
-                    "id": row.get("id"),
-                    "reference_words": len(ref_words),
-                    "word_errors": current_word_errors,
-                    "reference_characters": len(ref_characters),
-                    "character_errors": current_character_errors,
-                }
-            )
+            tinyasr_score = score_text(reference, hypothesis)
+            add_scores(tinyasr_totals, tinyasr_score)
+            example = {"ordinal": ordinal, "id": row.get("id"), "tinyasr": tinyasr_score}
+            if whisper_model is not None:
+                whisper_started = time.perf_counter()
+                whisper_segments, _ = whisper_model.transcribe(
+                    str(audio_path),
+                    language=args.language,
+                    beam_size=args.whisper_beam_size,
+                    best_of=args.whisper_best_of,
+                    vad_filter=False,
+                )
+                whisper_hypothesis = normalize(" ".join(segment.text for segment in whisper_segments))
+                whisper_inference_seconds += time.perf_counter() - whisper_started
+                whisper_score = score_text(reference, whisper_hypothesis)
+                add_scores(whisper_totals, whisper_score)
+                if whisper_score["word_errors"] < tinyasr_score["word_errors"]:
+                    whisper_better_rows += 1
+                elif whisper_score["word_errors"] == tinyasr_score["word_errors"]:
+                    whisper_equal_rows += 1
+                else:
+                    whisper_worse_rows += 1
+                example["faster_whisper_base"] = whisper_score
+            audio_seconds += float(row.get("num_samples", 0)) / 16_000
+            examples.append(example)
             print(
                 f"[{len(examples):03d}/{args.limit:03d}] id={row.get('id')} "
-                f"WER={current_word_errors}/{len(ref_words)}",
+                f"TinyASR={tinyasr_score['word_errors']}/{tinyasr_score['reference_words']}"
+                + (
+                    f" Whisper={example['faster_whisper_base']['word_errors']}/"
+                    f"{example['faster_whisper_base']['reference_words']}"
+                    if whisper_model is not None
+                    else ""
+                ),
                 flush=True,
             )
         if observed != SPLIT_ROWS:
@@ -168,7 +258,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 f"Expected {SPLIT_ROWS} rows in the pinned FLEURS split; found {observed}"
             )
     elapsed = time.perf_counter() - started
-    return {
+    result: dict[str, Any] = {
         "dataset": DATASET_ID,
         "dataset_revision": DATASET_REVISION,
         "datasets_version": datasets.__version__,
@@ -178,13 +268,10 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "sample_method": "evenly spaced ordinals from the pinned split, including both endpoints",
         "sample_count": len(examples),
         "examples": examples,
-        "word_errors": word_errors,
-        "reference_words": reference_words,
-        "wer": word_errors / reference_words if reference_words else None,
-        "character_errors": character_errors,
-        "reference_characters": reference_characters,
-        "cer": character_errors / reference_characters if reference_characters else None,
+        **format_metrics(tinyasr_totals),
         "elapsed_seconds": round(elapsed, 3),
+        "tinyasr_inference_seconds": round(tinyasr_inference_seconds, 3),
+        "audio_seconds": round(audio_seconds, 3),
         "tinyasr_language": args.language,
         "beam_size": args.beam_size,
         "threads": args.threads,
@@ -193,6 +280,26 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "asr_model_sha256": sha256_file(args.asr_model),
         "vad_model_sha256": sha256_file(args.vad_model),
     }
+    if whisper_model is not None:
+        result["faster_whisper_base"] = {
+            "model_id": WHISPER_MODEL_ID,
+            "model_revision": WHISPER_REVISION,
+            "faster_whisper_version": faster_whisper_version,
+            "ctranslate2_version": ctranslate2_version,
+            "compute_type": "int8",
+            "beam_size": args.whisper_beam_size,
+            "best_of": args.whisper_best_of,
+            "cpu_threads": args.threads,
+            "model_load_seconds": round(whisper_model_load_seconds, 3),
+            "inference_seconds": round(whisper_inference_seconds, 3),
+            **format_metrics(whisper_totals),
+        }
+        result["paired_wer_rows"] = {
+            "faster_whisper_better": whisper_better_rows,
+            "equal": whisper_equal_rows,
+            "faster_whisper_worse": whisper_worse_rows,
+        }
+    return result
 
 
 def main() -> int:

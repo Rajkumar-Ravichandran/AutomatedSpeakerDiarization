@@ -1,2 +1,4 @@
 -r requirements-tinyasr.txt
 datasets>=4.8,<5
+av>=11,<19
+faster-whisper>=1.1,<2
