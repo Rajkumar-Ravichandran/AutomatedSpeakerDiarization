@@ -26,7 +26,7 @@ I ran the full split twice with the same settings. One run measured 1,721 word e
 From the repository root, install the evaluation dependency, build the worker, and download the checked model files as described in the README. Then run:
 
 ```bash
-python -m scripts.evaluate_tinyasr_fleurs --limit 647 --threads 4 \
+python -m scripts.evaluate_tinyasr_fleurs --limit 647 --beam-size 4 --threads 4 \
   --output docs/verification/tinyasr-fleurs-en-us-test.json
 ```
 

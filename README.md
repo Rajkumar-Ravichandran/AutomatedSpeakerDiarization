@@ -136,13 +136,25 @@ Install the evaluation dependency and run all 647 rows in the pinned split:
 
 ```bash
 python -m pip install -r requirements-dev.txt -r requirements-evaluation.txt
-python -m scripts.evaluate_tinyasr_fleurs --limit 647 --threads 4 \
+python -m scripts.evaluate_tinyasr_fleurs --limit 647 --beam-size 4 --threads 4 \
   --output docs/verification/tinyasr-fleurs-en-us-test.json
 ```
 
 The default uses 50 evenly spaced rows from the pinned split. The full split takes longer. The evaluator requires the TinyASR worker and verified local models from the setup steps above. It stores per-row error counts and aggregate metrics, not the dataset audio or transcripts.
 
+Add `--compare-whisper` to score the repository's Faster Whisper base backend on each same recording. The comparison uses a pinned model revision, CPU int8, and the selected thread count. It needs no API key. Faster Whisper 1.2.1 from PyPI fails with PyAV 19. An upstream fix is merged but is not in that release, so the requirements pin PyAV below 19 until a fixed release is available. See the [upstream compatibility issue](https://github.com/SYSTRAN/faster-whisper/issues/1589).
+
+Run the full paired comparison with:
+
+```bash
+python -m scripts.evaluate_tinyasr_fleurs --limit 647 --beam-size 5 \
+  --threads 4 --compare-whisper \
+  --output docs/verification/tinyasr-vs-faster-whisper-fleurs-en-us-test.json
+```
+
 The full run measured 11.82% WER and 6.74% CER across 647 recordings. See the [full result and method](docs/verification/tinyasr-fleurs-en-us-test.md). This is read English speech; it does not establish performance on spontaneous speech, noisy recordings, overlapping speakers, or other languages.
+
+On the same full split, Faster Whisper base measured 9.78% WER and 4.55% CER. TinyASR used less disk space and had a shorter inference time in this evaluation loop, but the models had different load lifecycles. See the [paired comparison and its timing limits](docs/verification/tinyasr-vs-faster-whisper-fleurs-en-us-test.md).
 
 Cite the [FLEURS paper](https://arxiv.org/abs/2205.12446) when you use its results.
 

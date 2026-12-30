@@ -2,7 +2,14 @@ from __future__ import annotations
 
 import unittest
 
-from scripts.evaluate_tinyasr_fleurs import _sample_indices, edit_distance, normalize
+from scripts.evaluate_tinyasr_fleurs import (
+    _sample_indices,
+    add_scores,
+    edit_distance,
+    format_metrics,
+    normalize,
+    score_text,
+)
 
 
 class TinyAsrFleursEvaluationTests(unittest.TestCase):
@@ -19,6 +26,17 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
 
     def test_edit_distance_counts_word_edits(self) -> None:
         self.assertEqual(edit_distance(["the", "quick", "fox"], ["a", "quick", "foxes"]), 2)
+
+    def test_score_text_and_aggregate_metrics(self) -> None:
+        score = score_text("the cat", "the dog")
+        self.assertEqual(score["word_errors"], 1)
+        self.assertEqual(score["reference_words"], 2)
+        self.assertEqual(score["character_errors"], 3)
+        total = dict.fromkeys(score, 0)
+        add_scores(total, score)
+        metrics = format_metrics(total)
+        self.assertEqual(metrics["wer"], 0.5)
+        self.assertEqual(metrics["cer"], 0.5)
 
     def test_sample_indices_cover_endpoints_and_have_no_duplicates(self) -> None:
         indices = _sample_indices(50)
