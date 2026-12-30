@@ -7,6 +7,12 @@ venv/
 
 # Downloaded model weights and local audio samples
 pretrained_models/
+tinyasr-models/
+native/tinyasr-worker/target/
+.toolchain/
+.cargo-home/
+.rustup-home/
+test-tmp/
 *.wav
 *.mp3
 *.flac

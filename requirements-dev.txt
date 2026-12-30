@@ -1,0 +1,2 @@
+-r requirements-tinyasr.txt
+ruff>=0.11,<1

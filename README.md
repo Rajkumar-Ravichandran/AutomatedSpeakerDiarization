@@ -4,21 +4,27 @@
 This project implements an **automated speaker diarization and identification pipeline** that processes audio recordings to detect and label speakers. It leverages state-of-the-art **speech recognition, speaker embeddings, clustering, and speaker identification** techniques to analyze both clean and noisy audio samples.
 
 ## Features
-- **Speech Transcription:** Uses OpenAI's Whisper model to convert speech into text.
+- **Speech Transcription:** Uses faster-whisper by default, with optional local TinyASR.
 - **Speaker Embedding Extraction:** Utilizes SpeechBrain's ECAPA-TDNN model to generate speaker embeddings.
 - **Speaker Clustering:** Implements K-Means clustering to group speech segments based on speaker similarity.
 - **Speaker Identification:** Matches clusters to known speakers using cosine similarity.
 - **Performance Analysis:** Compares diarization results between clean and noisy audio, evaluating similarity scores and segment changes.
 
 ## Dependencies
-Ensure the following Python libraries are installed:
+
+Use Python 3.11 or newer. Install the full diarization stack in a virtual environment:
+
 ```bash
-pip install speechbrain==0.5.16 faster-whisper pyannote.audio whisper ctranslate2==4.4.0 librosa soundfile scikit-learn
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-pipeline.txt
 ```
+
+TinyASR-only transcription and development packages are listed in `requirements-dev.txt`.
 
 ## How It Works
 1. **Transcribe Audio:**
-   - Uses Whisper to segment speech into transcriptions with timestamps.
+   - Uses faster-whisper by default or TinyASR for local transcription with timestamps.
 2. **Extract Speaker Embeddings:**
    - Uses SpeechBrain to extract speaker representations from audio segments.
 3. **Cluster Speech Segments:**
@@ -31,7 +37,7 @@ pip install speechbrain==0.5.16 faster-whisper pyannote.audio whisper ctranslate
 ## Usage
 ### 1. Load Required Models
 ```python
-from speechbrain.pretrained import EncoderClassifier
+from speechbrain.inference.classifiers import EncoderClassifier
 from speaker_identification import load_known_speaker_embeddings, run_pipeline
 
 embedding_model = EncoderClassifier.from_hparams(
@@ -79,14 +85,56 @@ Run the offline unit tests from the repository root:
 
 ```bash
 python3 -m unittest discover -s tests -v
+ruff check speaker_identification.py diarization_utils.py tinyasr_backend.py scripts tests
 ```
 
 The tests stub model-heavy dependencies and do not download audio, model weights, or data.
+
+## Local TinyASR transcription
+
+Use Python 3.11 or newer. Install the audio and development packages in a project virtual environment:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+```
+
+The pipeline can use TinyASR instead of faster-whisper for on-device transcription. It needs no speech API key. Audio stays on the local device during recognition. TinyASR needs one selected language code; it does not detect the language automatically.
+
+The checked model pack is pinned to upstream commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`. The setup script checks the SHA-256 digest of each compressed and uncompressed file. It does not add model weights to Git.
+
+Install [Rust with rustup](https://rustup.rs/). This repo pins Rust 1.101.0 in `rust-toolchain.toml`. Then build the worker and download the English-capable model pack:
+
+```bash
+cargo build --release --manifest-path native/tinyasr-worker/Cargo.toml
+python3 scripts/download_tinyasr_models.py
+```
+
+Run the existing local diarization pipeline with TinyASR:
+
+```bash
+python3 speaker_identification.py \
+  --backend tinyasr \
+  --language en \
+  --tinyasr-threads 4 \
+  --tinyasr-model tinyasr-models/tinyasr-c2e03f26442a/en-es-it-pt.tzf \
+  --tinyasr-vad tinyasr-models/tinyasr-c2e03f26442a/silero_vad.onnx \
+  --clean-audio sample.wav \
+  --noisy-audio sample_noisy.wav
+```
+
+The worker accepts 16 kHz mono audio and emits timed words. The thread count is configurable; use one thread for low CPU use or test higher counts on the target device. The Python adapter groups words at sentence endings, long pauses, and a 15-second limit. These groups feed the existing speaker-embedding step. The model does not perform speaker diarization.
+
+The model archive is about 31 MiB. The loaded recognizer and the rest of this diarization pipeline need more memory. The full project also uses a separate speaker-embedding model. TinyASR does not make the full application a 34 MiB download.
+
+The TinyASR library and its models use Apache-2.0. This project remains under MIT. See the [upstream license and model notes](https://github.com/dkaraush/tinyasr#license) before redistributing model files or a packaged application.
 
 ## Acknowledgments
 - [SpeechBrain](https://speechbrain.github.io/)
 - [OpenAI Whisper](https://github.com/openai/whisper)
 - [PyAnnote](https://github.com/pyannote/pyannote-audio)
+- [TinyASR](https://github.com/dkaraush/tinyasr)
 
 ## License
 This project is open-source and free to use under the MIT License.

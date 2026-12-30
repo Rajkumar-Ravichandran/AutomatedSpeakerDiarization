@@ -23,6 +23,8 @@ def load_assign_speaker_labels():
     pyannote.__path__ = []
     speechbrain = module("speechbrain")
     speechbrain.__path__ = []
+    speechbrain_inference = module("speechbrain.inference")
+    speechbrain_inference.__path__ = []
     sklearn = module("sklearn")
     sklearn.__path__ = []
     sklearn_cluster = module("sklearn.cluster", KMeans=object)
@@ -38,6 +40,10 @@ def load_assign_speaker_labels():
         "pyannote.audio": module("pyannote.audio", Audio=object),
         "pyannote.core": module("pyannote.core", Segment=object),
         "speechbrain": speechbrain,
+        "speechbrain.inference": speechbrain_inference,
+        "speechbrain.inference.classifiers": module(
+            "speechbrain.inference.classifiers", EncoderClassifier=object
+        ),
         "speechbrain.pretrained": module("speechbrain.pretrained", EncoderClassifier=object),
         "sklearn": sklearn,
         "sklearn.cluster": sklearn_cluster,
@@ -90,6 +96,45 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
 
         self.assertEqual(assignments, {0: "speaker_A"})
         self.assertEqual(scores, {0: 1.0})
+
+    def test_transcribe_audio_passes_tinyasr_settings_to_the_local_backend(self):
+        calls = []
+        backend = ModuleType("tinyasr_backend")
+
+        def transcribe_with_tinyasr(audio_file, **options):
+            calls.append((audio_file, options))
+            return [{"start": 0.0, "end": 1.0, "text": "local result"}]
+
+        backend.transcribe_with_tinyasr = transcribe_with_tinyasr
+        with patch.dict(sys.modules, {"tinyasr_backend": backend}):
+            result = self.pipeline.transcribe_audio(
+                "meeting.wav",
+                language="en",
+                beam_size=4,
+                backend="tinyasr",
+                tinyasr_model_path="model.tzf",
+                tinyasr_vad_path="vad.onnx",
+                tinyasr_worker="worker",
+                tinyasr_threads=4,
+            )
+
+        self.assertEqual(result[0]["text"], "local result")
+        self.assertEqual(
+            calls,
+            [
+                (
+                    "meeting.wav",
+                    {
+                        "language": "en",
+                        "asr_model": "model.tzf",
+                        "vad_model": "vad.onnx",
+                        "worker": "worker",
+                        "beam_size": 4,
+                        "threads": 4,
+                    },
+                )
+            ],
+        )
 
     def test_known_speaker_loader_rejects_duplicate_labels_before_audio_loading(self):
         with self.assertRaisesRegex(ValueError, "duplicate labels: 'alice'"):

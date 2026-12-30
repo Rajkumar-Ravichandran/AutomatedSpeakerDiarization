@@ -12,22 +12,21 @@
 #The final output provides insights into how noise affects speaker recognition accuracy and identifies high-confidence speaker clusters.
 
 
-# Step 1: Install required libraries (already done in your environment)
-# !pip install speechbrain==0.5.16 faster-whisper pyannote.audio whisper ctranslate2==4.4.0 librosa soundfile scikit-learn
+# Step 1: Import necessary modules
+import argparse
+import traceback
+from datetime import timedelta
 
-# Step 2: Import necessary modules
+import librosa
 import numpy as np
 import pandas as pd
-import librosa
-import soundfile as sf
 import torch
-from datetime import datetime, timedelta
-from faster_whisper import WhisperModel
 from pyannote.audio import Audio
 from pyannote.core import Segment
-from speechbrain.pretrained import EncoderClassifier
 from sklearn.cluster import KMeans
 from sklearn.metrics.pairwise import cosine_similarity
+from speechbrain.inference.classifiers import EncoderClassifier
+
 from diarization_utils import (
     can_cluster_embedding_count,
     compare_durations,
@@ -36,8 +35,6 @@ from diarization_utils import (
     validate_known_speaker_embeddings,
     validate_similarity_threshold,
 )
-import os
-import traceback
 
 # Step 3: Define helper functions
 
@@ -61,29 +58,53 @@ def build_segment_results(segments, segment_clusters, speaker_assignments):
         })
     return results
 
-def transcribe_audio(audio_file, model_name="base", language="en", beam_size=5, best_of=5):
-    """Transcribe audio using Whisper model and return segments."""
-    print(f"Transcribing {audio_file} with Whisper {model_name} model...")
+def transcribe_audio(
+    audio_file,
+    model_name="base",
+    language="en",
+    beam_size=5,
+    best_of=5,
+    backend="whisper",
+    tinyasr_model_path=None,
+    tinyasr_vad_path=None,
+    tinyasr_worker=None,
+    tinyasr_threads=1,
+):
+    """Transcribe audio with Whisper or the optional local TinyASR backend."""
+    if backend == "tinyasr":
+        if not tinyasr_model_path or not tinyasr_vad_path:
+            raise ValueError(
+                "tinyasr_model_path and tinyasr_vad_path are required for the TinyASR backend"
+            )
+        from tinyasr_backend import transcribe_with_tinyasr
 
-    # Load Whisper model
-    model = WhisperModel(model_name, device="cpu", compute_type="int8")
+        print(f"Transcribing {audio_file} with local TinyASR ({language})...")
+        formatted_segments = transcribe_with_tinyasr(
+            audio_file,
+            language=language,
+            asr_model=tinyasr_model_path,
+            vad_model=tinyasr_vad_path,
+            worker=tinyasr_worker,
+            beam_size=beam_size,
+            threads=tinyasr_threads,
+        )
+    elif backend == "whisper":
+        from faster_whisper import WhisperModel
 
-    # Transcribe audio
-    segments, _ = model.transcribe(
-        audio_file,
-        language=language,
-        beam_size=beam_size,
-        best_of=best_of
-    )
-
-    # Format segments
-    formatted_segments = []
-    for segment in segments:
-        formatted_segments.append({
-            'start': segment.start,
-            'end': segment.end,
-            'text': segment.text
-        })
+        print(f"Transcribing {audio_file} with Whisper {model_name} model...")
+        model = WhisperModel(model_name, device="cpu", compute_type="int8")
+        segments, _ = model.transcribe(
+            audio_file,
+            language=language,
+            beam_size=beam_size,
+            best_of=best_of,
+        )
+        formatted_segments = [
+            {"start": segment.start, "end": segment.end, "text": segment.text}
+            for segment in segments
+        ]
+    else:
+        raise ValueError("backend must be 'whisper' or 'tinyasr'")
 
     print(f"Transcription completed. Found {len(formatted_segments)} segments.")
     return formatted_segments
@@ -102,7 +123,7 @@ def extract_segment_embedding(audio_file, segment, total_duration, embedding_mod
         segment_obj = Segment(start, end)
 
         # Crop the waveform for the segment
-        waveform, sample_rate = audio.crop(audio_file, segment_obj)
+        waveform, _sample_rate = audio.crop(audio_file, segment_obj)
 
         # Convert to torch tensor if needed
         if not torch.is_tensor(waveform):
@@ -120,7 +141,7 @@ def extract_segment_embedding(audio_file, segment, total_duration, embedding_mod
 
         return embedding
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - skip one invalid segment and continue diarization.
         print(f"Error extracting embedding for segment {segment}: {e}")
         traceback.print_exc()
         return None
@@ -208,7 +229,7 @@ def load_known_speaker_embeddings(known_speaker_files, embedding_model):
     for file, speaker_label in zip(known_speaker_files, speaker_labels):
         try:
             # Load audio file with librosa
-            waveform, sample_rate = librosa.load(file, sr=16000, mono=True)
+            waveform, _sample_rate = librosa.load(file, sr=16000, mono=True)
 
             # Convert to torch tensor
             waveform = torch.tensor(waveform).unsqueeze(0)
@@ -221,7 +242,7 @@ def load_known_speaker_embeddings(known_speaker_files, embedding_model):
             # Store in dictionary
             known_speaker_embeddings[speaker_label] = embedding
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - skip one invalid reference and keep valid speakers.
             print(f"Error processing known speaker file {file}: {e}")
             traceback.print_exc()
 
@@ -273,7 +294,20 @@ def assign_speaker_labels(cluster_avg_embeddings, known_speaker_embeddings, simi
 
     return speaker_assignments, similarity_scores
 
-def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_clusters=3, whisper_model_name="base", similarity_threshold=0.7):
+def run_pipeline(
+    audio_file,
+    embedding_model,
+    known_speaker_embeddings,
+    n_clusters=3,
+    whisper_model_name="base",
+    similarity_threshold=0.7,
+    transcription_backend="whisper",
+    language="en",
+    tinyasr_model_path=None,
+    tinyasr_vad_path=None,
+    tinyasr_worker=None,
+    tinyasr_threads=1,
+):
     """Run the complete speaker diarization and identification pipeline."""
     validate_cluster_count(n_clusters)
     validate_known_speaker_embeddings(known_speaker_embeddings)
@@ -283,10 +317,19 @@ def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_cluste
     print("="*50)
 
     # Step 1: Transcribe audio
-    segments = transcribe_audio(audio_file, model_name=whisper_model_name)
+    segments = transcribe_audio(
+        audio_file,
+        model_name=whisper_model_name,
+        language=language,
+        backend=transcription_backend,
+        tinyasr_model_path=tinyasr_model_path,
+        tinyasr_vad_path=tinyasr_vad_path,
+        tinyasr_worker=tinyasr_worker,
+        tinyasr_threads=tinyasr_threads,
+    )
 
     # Step 2: Compute segment embeddings
-    embeddings, duration, segment_indices = compute_segment_embeddings(
+    embeddings, _duration, segment_indices = compute_segment_embeddings(
         audio_file, segments, embedding_model, return_indices=True
     )
 
@@ -337,6 +380,17 @@ def run_pipeline(audio_file, embedding_model, known_speaker_embeddings, n_cluste
         return pd.DataFrame(results), len(segments), None, {}
 
 def main():
+    parser = argparse.ArgumentParser(description="Run local speaker diarization and identification.")
+    parser.add_argument("--backend", choices=("whisper", "tinyasr"), default="whisper")
+    parser.add_argument("--language", default="en", help="One language code for TinyASR or Whisper.")
+    parser.add_argument("--tinyasr-model", help="Path to an uncompressed TinyASR .tzf model.")
+    parser.add_argument("--tinyasr-vad", help="Path to the TinyASR Silero VAD .onnx model.")
+    parser.add_argument("--tinyasr-worker", help="Path to a built tinyasr-worker executable.")
+    parser.add_argument("--tinyasr-threads", type=int, default=1, help="TinyASR worker threads (1 to 32).")
+    parser.add_argument("--clean-audio", default="sample.wav")
+    parser.add_argument("--noisy-audio", default="sample_noisy.wav")
+    args = parser.parse_args()
+
     # Step 4: Load models and process audio files
 
     # Set device to CPU
@@ -365,25 +419,35 @@ def main():
     known_speaker_embeddings = load_known_speaker_embeddings(known_speaker_files, embedding_model)
 
     # Process clean audio sample
-    clean_audio = "sample.wav"
-    df_clean, n_segments_clean, centroids_clean, similarity_scores_clean = run_pipeline(
-        clean_audio,
+    df_clean, n_segments_clean, _centroids_clean, similarity_scores_clean = run_pipeline(
+        args.clean_audio,
         embedding_model,
         known_speaker_embeddings,
         n_clusters=3,
         whisper_model_name="base",
-        similarity_threshold=0.7
+        similarity_threshold=0.7,
+        transcription_backend=args.backend,
+        language=args.language,
+        tinyasr_model_path=args.tinyasr_model,
+        tinyasr_vad_path=args.tinyasr_vad,
+        tinyasr_worker=args.tinyasr_worker,
+        tinyasr_threads=args.tinyasr_threads,
     )
 
     # Process noisy audio sample
-    noisy_audio = "sample_noisy.wav"
-    df_noisy, n_segments_noisy, centroids_noisy, similarity_scores_noisy = run_pipeline(
-        noisy_audio,
+    df_noisy, n_segments_noisy, _centroids_noisy, similarity_scores_noisy = run_pipeline(
+        args.noisy_audio,
         embedding_model,
         known_speaker_embeddings,
         n_clusters=3,
         whisper_model_name="base",
-        similarity_threshold=0.7
+        similarity_threshold=0.7,
+        transcription_backend=args.backend,
+        language=args.language,
+        tinyasr_model_path=args.tinyasr_model,
+        tinyasr_vad_path=args.tinyasr_vad,
+        tinyasr_worker=args.tinyasr_worker,
+        tinyasr_threads=args.tinyasr_threads,
     )
 
     # Step 5: Infer targeted insights
