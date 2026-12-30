@@ -27,7 +27,16 @@ ASSETS = {
         "max_compressed_bytes": 3 * 1024 * 1024,
         "max_output_bytes": 5 * 1024 * 1024,
     },
+    "tinylid.bin.gz": {
+        "sha256": "3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79",
+        "output": "tinylid.bin",
+        "output_sha256": "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc",
+        "max_compressed_bytes": 5 * 1024 * 1024,
+        "max_output_bytes": 6 * 1024 * 1024,
+    },
 }
+BASE_ASSETS = ("en-es-it-pt.tzf.gz", "silero_vad.onnx.gz")
+LANGUAGE_ID_ASSET = "tinylid.bin.gz"
 
 
 def sha256_file(path: Path) -> str:
@@ -80,21 +89,40 @@ def extract_asset(source: Path, destination: Path, config: dict[str, str | int])
         raise ValueError(f"uncompressed SHA-256 check failed for {source.name}")
 
 
-def install_models(output_root: Path) -> Path:
+def install_models(output_root: Path, *, with_language_id: bool = False) -> Path:
     output_root.mkdir(parents=True, exist_ok=True)
     destination = output_root / f"tinyasr-{UPSTREAM_COMMIT[:12]}"
+    selected = list(BASE_ASSETS)
+    if with_language_id:
+        selected.append(LANGUAGE_ID_ASSET)
     if destination.exists():
-        for config in ASSETS.values():
+        for name in BASE_ASSETS:
+            config = ASSETS[name]
             installed = destination / str(config["output"])
             if not installed.is_file() or sha256_file(installed) != config["output_sha256"]:
                 raise FileExistsError(
                     f"model directory exists with unexpected contents: {destination}"
                 )
+        lid_name = LANGUAGE_ID_ASSET
+        if with_language_id and not (destination / str(ASSETS[lid_name]["output"])).exists():
+            with tempfile.TemporaryDirectory(prefix=".tinyasr-lid-", dir=output_root) as temporary:
+                staging = Path(temporary)
+                archive = staging / lid_name
+                model = staging / str(ASSETS[lid_name]["output"])
+                download_asset(lid_name, ASSETS[lid_name], archive)
+                extract_asset(archive, model, ASSETS[lid_name])
+                os.replace(model, destination / model.name)
+        if with_language_id:
+            config = ASSETS[lid_name]
+            installed = destination / str(config["output"])
+            if not installed.is_file() or sha256_file(installed) != config["output_sha256"]:
+                raise FileExistsError(f"language ID model has unexpected contents: {installed}")
         return destination
 
     with tempfile.TemporaryDirectory(prefix=".tinyasr-download-", dir=output_root) as temporary:
         staging = Path(temporary)
-        for name, config in ASSETS.items():
+        for name in selected:
+            config = ASSETS[name]
             archive = staging / name
             model = staging / str(config["output"])
             download_asset(name, config, archive)
@@ -107,8 +135,9 @@ def install_models(output_root: Path) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("tinyasr-models"))
+    parser.add_argument("--with-language-id", action="store_true", help="Also install the optional offline TinyLID model.")
     args = parser.parse_args()
-    installed = install_models(args.output.expanduser().resolve())
+    installed = install_models(args.output.expanduser().resolve(), with_language_id=args.with_language_id)
     print(f"Verified TinyASR models: {installed}")
     return 0
 

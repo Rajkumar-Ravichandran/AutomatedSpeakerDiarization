@@ -100,7 +100,7 @@ source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 ```
 
-The pipeline can use TinyASR instead of faster-whisper for on-device transcription. It needs no speech API key. Audio stays on the local device during recognition. TinyASR needs one selected language code; it does not detect the language automatically.
+The pipeline can use TinyASR instead of faster-whisper for on-device transcription. It needs no speech API key. Audio stays on the local device during recognition. You can select English, Spanish, Italian, or Portuguese. You can also install the optional TinyLID model to detect one of those four languages locally.
 
 The checked model pack is pinned to upstream commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`. The setup script checks the SHA-256 digest of each compressed and uncompressed file. It does not add model weights to Git.
 
@@ -125,6 +125,22 @@ python3 speaker_identification.py \
 ```
 
 The worker accepts 16 kHz mono audio and emits timed words. The thread count is configurable; use one thread for low CPU use or test higher counts on the target device. The Python adapter groups words at sentence endings, long pauses, and a 15-second limit. These groups feed the existing speaker-embedding step. The model does not perform speaker diarization.
+
+For local language detection, install the optional 4.4 MB TinyLID model and set `--language auto`:
+
+```bash
+python3 scripts/download_tinyasr_models.py --with-language-id
+python3 speaker_identification.py \
+  --backend tinyasr --language auto --tinyasr-threads 4 \
+  --tinyasr-model tinyasr-models/tinyasr-c2e03f26442a/en-es-it-pt.tzf \
+  --tinyasr-vad tinyasr-models/tinyasr-c2e03f26442a/silero_vad.onnx \
+  --tinyasr-language-id-model tinyasr-models/tinyasr-c2e03f26442a/tinylid.bin \
+  --clean-audio sample.wav --noisy-audio sample_noisy.wav
+```
+
+TinyLID checks up to the first 30 seconds of audio and selects the most likely language in this ASR pack. Its weights use about 31 MB of runtime memory. TinyLID always selects the closest candidate for speech, even when the recording uses a language outside the pack. Check the reported language and probability. This probability is among the installed language candidates; it is not a calibrated confidence score. Silence or audio without detected speech returns no transcript. The ASR pack and TinyLID model remain separate downloads; the default setup does not download TinyLID.
+
+The four-language local smoke results and their limits are in [`docs/verification/tinyasr-language-id-smoke.md`](docs/verification/tinyasr-language-id-smoke.md).
 
 The English, Spanish, Italian, and Portuguese model pack is 36,923,569 bytes (about 35.2 MiB). The separate VAD model is 2,204,103 bytes (about 2.1 MiB). The loaded recognizer and the rest of this diarization pipeline need more memory. The full project also uses a separate speaker-embedding model. TinyASR does not make the full application a 34 MiB download.
 

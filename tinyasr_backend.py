@@ -105,6 +105,7 @@ def transcribe_with_tinyasr(
     language: str,
     asr_model: str | Path,
     vad_model: str | Path,
+    language_id_model: str | Path | None = None,
     worker: str | Path | None = None,
     beam_size: int = 4,
     threads: int = 1,
@@ -112,7 +113,11 @@ def transcribe_with_tinyasr(
 ) -> list[dict[str, float | str]]:
     """Transcribe local audio with the pinned TinyASR worker and return timed segments."""
     if not isinstance(language, str) or not language.strip() or any(char in language for char in ",;|+ "):
-        raise ValueError("language must be one TinyASR language code, such as 'en'")
+        raise ValueError("language must be one TinyASR language code or 'auto'")
+    if language.strip() == "auto" and language_id_model is None:
+        raise ValueError("auto language detection requires the optional TinyLID model")
+    if language.strip() != "auto" and language_id_model is not None:
+        raise ValueError("TinyLID model is only used with language='auto'")
     if isinstance(beam_size, bool) or not isinstance(beam_size, int) or not 1 <= beam_size <= 16:
         raise ValueError("beam_size must be an integer from 1 to 16")
     if isinstance(threads, bool) or not isinstance(threads, int) or not 1 <= threads <= 32:
@@ -128,9 +133,12 @@ def transcribe_with_tinyasr(
     audio_path = Path(audio_file).expanduser().resolve()
     asr_path = Path(asr_model).expanduser().resolve()
     vad_path = Path(vad_model).expanduser().resolve()
+    language_id_path = Path(language_id_model).expanduser().resolve() if language_id_model else None
     for label, path in (("audio", audio_path), ("ASR model", asr_path), ("VAD model", vad_path)):
         if not path.is_file():
             raise FileNotFoundError(f"{label} file does not exist: {path}")
+    if language_id_path is not None and not language_id_path.is_file():
+        raise FileNotFoundError(f"TinyLID model file does not exist: {language_id_path}")
 
     try:
         import librosa
@@ -154,6 +162,7 @@ def transcribe_with_tinyasr(
         language.strip(),
         str(beam_size),
         str(threads),
+        str(language_id_path) if language_id_path else "-",
     ]
     result = subprocess.run(
         command,
@@ -171,4 +180,19 @@ def transcribe_with_tinyasr(
         raise RuntimeError("TinyASR worker returned invalid JSON") from error
     if not isinstance(payload, dict) or not isinstance(payload.get("words"), list):
         raise TypeError("TinyASR worker response must contain a words array")
+    if language.strip() == "auto":
+        detected = payload.get("language")
+        probability = payload.get("language_probability")
+        if detected is None:
+            print("TinyASR did not detect speech in a supported language.")
+        elif (
+            not isinstance(detected, str)
+            or isinstance(probability, bool)
+            or not isinstance(probability, (int, float))
+            or not math.isfinite(probability)
+            or not 0 <= probability <= 1
+        ):
+            raise TypeError("TinyASR worker returned invalid language detection metadata")
+        else:
+            print(f"TinyASR detected {detected} (probability {probability:.2f}).")
     return words_to_segments(payload["words"])

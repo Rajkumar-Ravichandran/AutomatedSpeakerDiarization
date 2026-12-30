@@ -114,6 +114,7 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
                 backend="tinyasr",
                 tinyasr_model_path="model.tzf",
                 tinyasr_vad_path="vad.onnx",
+                tinyasr_language_id_path="lid.bin",
                 tinyasr_worker="worker",
                 tinyasr_threads=4,
             )
@@ -128,6 +129,7 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
                         "language": "en",
                         "asr_model": "model.tzf",
                         "vad_model": "vad.onnx",
+                        "language_id_model": "lid.bin",
                         "worker": "worker",
                         "beam_size": 4,
                         "threads": 4,

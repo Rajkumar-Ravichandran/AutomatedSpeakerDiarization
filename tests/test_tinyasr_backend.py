@@ -94,15 +94,17 @@ class TinyAsrWorkerTests(unittest.TestCase):
             audio = folder / "input.aiff"
             model = folder / "model.tzf"
             vad = folder / "vad.onnx"
+            lid = folder / "tinylid.bin"
             audio.touch()
             model.touch()
             vad.touch()
+            lid.touch()
             worker = self._write_worker(
                 folder,
                 "import json, sys\n"
                 "data = sys.stdin.buffer.read()\n"
                 "assert len(data) == 8\n"
-                "print(json.dumps({'language': 'en', 'words': ["
+                "print(json.dumps({'language': 'en', 'language_probability': 0.98, 'words': ["
                 "{'text': 'Offline.', 'start': 0.0, 'end': 0.5, 'join': False}]}))\n",
             )
 
@@ -119,6 +121,38 @@ class TinyAsrWorkerTests(unittest.TestCase):
                 )
 
         self.assertEqual(result, [{"start": 0.0, "end": 0.5, "text": "Offline."}])
+
+    def test_auto_mode_requires_and_passes_the_tinylid_model(self):
+        with self._temporary_directory() as temporary:
+            folder = Path(temporary)
+            audio, model, vad, lid = (folder / name for name in ("in.wav", "asr.tzf", "vad.onnx", "lid.bin"))
+            for path in (audio, model, vad, lid):
+                path.touch()
+            worker = self._write_worker(
+                folder,
+                "import json, sys\n"
+                "assert sys.argv[-1].endswith('lid.bin')\n"
+                "print(json.dumps({'language': 'es', 'language_probability': 0.91, 'words': []}))\n",
+            )
+            with patch("librosa.load", return_value=(np.array([0.1], dtype=np.float32), 16_000)):
+                with self.assertRaisesRegex(ValueError, "requires the optional TinyLID"):
+                    transcribe_with_tinyasr(audio, language="auto", asr_model=model, vad_model=vad, worker=worker)
+                result = transcribe_with_tinyasr(
+                    audio, language="auto", asr_model=model, vad_model=vad,
+                    language_id_model=lid, worker=worker,
+                )
+            self.assertEqual(result, [])
+
+    def test_rejects_tinylid_model_for_explicit_language(self):
+        with self._temporary_directory() as temporary:
+            folder = Path(temporary)
+            audio, model, vad, lid = (folder / name for name in ("in.wav", "asr.tzf", "vad.onnx", "lid.bin"))
+            for path in (audio, model, vad, lid):
+                path.touch()
+            with self.assertRaisesRegex(ValueError, "only used with language='auto'"):
+                transcribe_with_tinyasr(
+                    audio, language="en", asr_model=model, vad_model=vad, language_id_model=lid
+                )
 
     def test_surfaces_worker_errors_without_hiding_the_reason(self):
         with self._temporary_directory() as temporary:
