@@ -140,7 +140,7 @@ python3 speaker_identification.py \
   --noisy-audio sample_noisy.wav
 ```
 
-The worker accepts 16 kHz mono audio and emits timed words. The thread count is configurable; use one thread for low CPU use or test higher counts on the target device. The Python adapter groups words at sentence endings, long pauses, and a 15-second limit. These groups feed the existing speaker-embedding step. The model does not perform speaker diarization.
+The worker accepts 16 kHz mono audio and emits timed words. The Python adapter reads recordings in bounded chunks, downmixes stereo audio, and resamples to 16 kHz while it sends samples to the worker. It does not load a complete recording into memory for transcription. The thread count is configurable; use one thread for low CPU use or test higher counts on the target device. The adapter groups words at sentence endings, long pauses, and a 15-second limit. These groups feed the existing speaker-embedding step. The model does not perform speaker diarization.
 
 For local language detection, install the optional 4.4 MB TinyLID model and set `--language auto`:
 
@@ -172,7 +172,7 @@ python -m scripts.evaluate_tinyasr_fleurs --limit 647 --beam-size 4 --threads 4 
   --output docs/verification/tinyasr-fleurs-en-us-test.json
 ```
 
-The default uses 50 evenly spaced rows from the pinned split. The full split takes longer. The evaluator requires the TinyASR worker and verified local models from the setup steps above. It stores per-row error counts and aggregate metrics, not the dataset audio or transcripts.
+The default uses 50 evenly spaced rows from the pinned split. The full split takes longer. The evaluator requires the TinyASR worker and verified local models from the setup steps above. It stores per-row error counts and aggregate metrics, not the dataset audio or transcripts. The current streamed-input check and its 50-row result are in [`docs/verification/tinyasr-streaming-fleurs-en-us-50.md`](docs/verification/tinyasr-streaming-fleurs-en-us-50.md).
 
 Add `--compare-whisper` to score the repository's Faster Whisper base backend on each same recording. The comparison uses a pinned model revision, CPU int8, and the selected thread count. It needs no API key. Faster Whisper 1.2.1 from PyPI fails with PyAV 19. An upstream fix is merged but is not in that release, so the requirements pin PyAV below 19 until a fixed release is available. See the [upstream compatibility issue](https://github.com/SYSTRAN/faster-whisper/issues/1589).
 
