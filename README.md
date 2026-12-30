@@ -126,7 +126,7 @@ python3 speaker_identification.py \
 
 The worker accepts 16 kHz mono audio and emits timed words. The thread count is configurable; use one thread for low CPU use or test higher counts on the target device. The Python adapter groups words at sentence endings, long pauses, and a 15-second limit. These groups feed the existing speaker-embedding step. The model does not perform speaker diarization.
 
-The model archive is about 31 MiB. The loaded recognizer and the rest of this diarization pipeline need more memory. The full project also uses a separate speaker-embedding model. TinyASR does not make the full application a 34 MiB download.
+The English, Spanish, Italian, and Portuguese model pack is 36,923,569 bytes (about 35.2 MiB). The separate VAD model is 2,204,103 bytes (about 2.1 MiB). The loaded recognizer and the rest of this diarization pipeline need more memory. The full project also uses a separate speaker-embedding model. TinyASR does not make the full application a 34 MiB download.
 
 ### Evaluate TinyASR on public speech data
 
