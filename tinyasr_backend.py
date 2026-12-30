@@ -79,7 +79,13 @@ def words_to_segments(
             duration = word[2] - current[0][1]
             previous_text = current[-1][0].rstrip()
             has_sentence_end = previous_text.endswith((".", "?", "!", "。", "？", "！"))
-            if gap >= pause_seconds or has_sentence_end or duration > max_seconds:
+            would_exceed_max = word[2] - current[0][1] > max_seconds
+            if (
+                gap >= pause_seconds
+                or has_sentence_end
+                or duration > max_seconds
+                or would_exceed_max
+            ):
                 emit()
         current.append(word)
     emit()
