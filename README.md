@@ -138,7 +138,7 @@ python3 speaker_identification.py \
   --clean-audio sample.wav --noisy-audio sample_noisy.wav
 ```
 
-TinyLID checks up to the first 30 seconds of audio and selects the most likely language in this ASR pack. Its weights use about 31 MB of runtime memory. TinyLID always selects the closest candidate for speech, even when the recording uses a language outside the pack. Check the reported language and probability. This probability is among the installed language candidates; it is not a calibrated confidence score. Silence or audio without detected speech returns no transcript. The ASR pack and TinyLID model remain separate downloads; the default setup does not download TinyLID.
+TinyLID checks up to the first 30 seconds of audio and selects the most likely language in this ASR pack. Its weights use about 31 MB of runtime memory. TinyLID always selects the closest candidate for speech, even when the recording uses a language outside the pack. Check the reported language and probability. This probability is among the installed language candidates; it is not a calibrated confidence score. If TinyLID detects no speech in the first 30 seconds, the app returns no transcript. The ASR pack and TinyLID model remain separate downloads; the default setup does not download TinyLID.
 
 The four-language local smoke results and their limits are in [`docs/verification/tinyasr-language-id-smoke.md`](docs/verification/tinyasr-language-id-smoke.md).
 

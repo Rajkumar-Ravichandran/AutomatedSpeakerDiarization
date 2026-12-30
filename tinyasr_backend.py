@@ -184,7 +184,7 @@ def transcribe_with_tinyasr(
         detected = payload.get("language")
         probability = payload.get("language_probability")
         if detected is None:
-            print("TinyASR did not detect speech in a supported language.")
+            print("TinyASR did not detect speech in the first 30 seconds.")
         elif (
             not isinstance(detected, str)
             or isinstance(probability, bool)
