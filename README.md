@@ -128,6 +128,22 @@ The worker accepts 16 kHz mono audio and emits timed words. The thread count is 
 
 The model archive is about 31 MiB. The loaded recognizer and the rest of this diarization pipeline need more memory. The full project also uses a separate speaker-embedding model. TinyASR does not make the full application a 34 MiB download.
 
+### Evaluate TinyASR on public speech data
+
+The independent evaluator uses the English test split from [Google FLEURS](https://huggingface.co/datasets/google/fleurs), licensed CC BY 4.0. It pins the dataset revision, evaluates evenly spaced rows, and reports word error rate (WER) and character error rate (CER). It does not use TinyASR's own benchmark data.
+
+Install the evaluation dependency and run all 647 rows in the pinned split:
+
+```bash
+python -m pip install -r requirements-dev.txt -r requirements-evaluation.txt
+python -m scripts.evaluate_tinyasr_fleurs --limit 647 --threads 4 \
+  --output docs/verification/tinyasr-fleurs-en-us-test.json
+```
+
+The default uses 50 evenly spaced rows from the pinned split. The full split takes longer. The evaluator requires the TinyASR worker and verified local models from the setup steps above. It stores per-row error counts and aggregate metrics, not the dataset audio or transcripts.
+
+Cite the [FLEURS paper](https://arxiv.org/abs/2205.12446) when you use its results.
+
 The TinyASR library and its models use Apache-2.0. This project remains under MIT. See the [upstream license and model notes](https://github.com/dkaraush/tinyasr#license) before redistributing model files or a packaged application.
 
 ## Acknowledgments
