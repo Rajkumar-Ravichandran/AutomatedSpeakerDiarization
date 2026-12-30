@@ -1,0 +1,98 @@
+{
+  "dataset": "google/fleurs",
+  "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+  "split": "test",
+  "comparison": "TinyASR minus Faster Whisper base",
+  "interval_method": "paired percentile bootstrap; resample FLEURS sentence IDs and keep all matched recordings for each sampled ID together",
+  "wer_and_cer_units": "percentage points",
+  "bootstrap_replicates": 10000,
+  "base_seed": 20261230,
+  "results": [
+    {
+      "config": "en_us",
+      "split": "test",
+      "recordings": 647,
+      "sentence_clusters": 350,
+      "sentence_cluster_size_min": 1,
+      "sentence_cluster_size_max": 2,
+      "tinyasr_minus_faster_whisper_wer_percentage_points": 1.9282234268853364,
+      "wer_difference_ci_95_percentage_points": [
+        0.7911452826690483,
+        3.151859366498226
+      ],
+      "tinyasr_minus_faster_whisper_cer_percentage_points": 2.188706218727663,
+      "cer_difference_ci_95_percentage_points": [
+        1.138658202290285,
+        3.4135890312653503
+      ],
+      "bootstrap_replicates": 10000,
+      "seed": 20261230
+    },
+    {
+      "config": "es_419",
+      "split": "test",
+      "recordings": 908,
+      "sentence_clusters": 348,
+      "sentence_cluster_size_min": 1,
+      "sentence_cluster_size_max": 3,
+      "tinyasr_minus_faster_whisper_wer_percentage_points": -4.917892209407023,
+      "wer_difference_ci_95_percentage_points": [
+        -5.564741684867744,
+        -4.262191136037687
+      ],
+      "tinyasr_minus_faster_whisper_cer_percentage_points": -1.4412979557546908,
+      "cer_difference_ci_95_percentage_points": [
+        -1.7739902728968846,
+        -1.1213384158871138
+      ],
+      "bootstrap_replicates": 10000,
+      "seed": 20261231
+    },
+    {
+      "config": "it_it",
+      "split": "test",
+      "recordings": 865,
+      "sentence_clusters": 346,
+      "sentence_cluster_size_min": 1,
+      "sentence_cluster_size_max": 3,
+      "tinyasr_minus_faster_whisper_wer_percentage_points": -11.054637865311308,
+      "wer_difference_ci_95_percentage_points": [
+        -11.907850084354568,
+        -10.215448781109892
+      ],
+      "tinyasr_minus_faster_whisper_cer_percentage_points": -2.4707424225643297,
+      "cer_difference_ci_95_percentage_points": [
+        -2.734478164514635,
+        -2.220488694442134
+      ],
+      "bootstrap_replicates": 10000,
+      "seed": 20261232
+    },
+    {
+      "config": "pt_br",
+      "split": "test",
+      "recordings": 919,
+      "sentence_clusters": 349,
+      "sentence_cluster_size_min": 1,
+      "sentence_cluster_size_max": 3,
+      "tinyasr_minus_faster_whisper_wer_percentage_points": -5.601862630966238,
+      "wer_difference_ci_95_percentage_points": [
+        -6.235493308843371,
+        -4.991556685402671
+      ],
+      "tinyasr_minus_faster_whisper_cer_percentage_points": -1.8336015964005685,
+      "cer_difference_ci_95_percentage_points": [
+        -2.101469864671229,
+        -1.5690767972607684
+      ],
+      "bootstrap_replicates": 10000,
+      "seed": 20261233
+    }
+  ],
+  "limits": [
+    "Intervals describe this FLEURS read-speech benchmark and these pinned model configurations.",
+    "Sentence-ID resampling preserves repeated prompts; it does not establish performance on other speakers, spontaneous speech, noise, overlap, or devices.",
+    "The intervals quantify benchmark sampling uncertainty and do not include model-training or runtime uncertainty.",
+    "The four locale intervals are descriptive and are not adjusted for multiple comparisons."
+  ]
+}

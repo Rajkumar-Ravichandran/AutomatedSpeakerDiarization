@@ -271,6 +271,14 @@ python -m scripts.evaluate_tinyasr_fleurs --config pt_br --limit 919 \
 
 The [multilingual comparison](docs/verification/tinyasr-multilingual-fleurs-results.md) reports complete-split scores for the four supported locales. It includes per-recording errors and explains the limits of this read-speech benchmark.
 
+The paired comparisons also have [sentence-cluster bootstrap intervals](docs/verification/tinyasr-fleurs-paired-bootstrap.md). On these splits, the intervals place TinyASR's WER 1.93 percentage points above Faster Whisper in English and 4.92, 11.05, and 5.60 points below it in Spanish, Italian, and Brazilian Portuguese. The bootstrap resamples repeated FLEURS sentence IDs as groups and keeps each model pair together. It summarizes saved per-recording counts. It does not rerun models or add audio or transcript text to the report. These intervals are descriptive and are not adjusted for multiple comparisons.
+
+Rebuild the uncertainty report with 10,000 deterministic bootstrap draws per locale:
+
+```bash
+python -m scripts.summarize_tinyasr_fleurs_bootstrap
+```
+
 Evaluate the Hindi pack on all 418 rows:
 
 ```bash
