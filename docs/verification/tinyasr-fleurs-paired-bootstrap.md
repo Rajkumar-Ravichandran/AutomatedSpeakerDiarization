@@ -3,6 +3,7 @@
 This report adds uncertainty intervals to the existing full FLEURS comparisons. It does not rerun either model.
 
 The bootstrap resamples sentence IDs. When a sentence prompt appears for multiple speakers, all rows for that prompt stay together. Both systems remain paired within every sampled row. Negative differences favor TinyASR.
+The saved comparison rows do not retain speaker IDs. These intervals cannot adjust for a speaker appearing under different sentence IDs, so read them as prompt-cluster uncertainty rather than speaker-level generalization.
 
 | Locale | Recordings | Sentence IDs | TinyASR − Whisper WER (pp) | 95% interval | TinyASR − Whisper CER (pp) | 95% interval |
 |---|---:|---:|---:|---:|---:|---:|
@@ -14,7 +15,8 @@ The bootstrap resamples sentence IDs. When a sentence prompt appears for multipl
 ## Method
 
 - Intervals describe this FLEURS read-speech benchmark and these pinned model configurations.
-- Sentence-ID resampling preserves repeated prompts; it does not establish performance on other speakers, spontaneous speech, noise, overlap, or devices.
+- Sentence-ID resampling preserves repeated prompts. The saved comparison rows do not retain speaker IDs, so the bootstrap cannot adjust for a speaker appearing under different sentence IDs.
+- These intervals describe prompt-cluster variation; they do not establish speaker-level performance or performance on spontaneous speech, noise, overlap, or other devices.
 - The intervals quantify benchmark sampling uncertainty and do not include model-training or runtime uncertainty.
 - The four locale intervals are descriptive and are not adjusted for multiple comparisons.
 - Resamples per locale: 10,000; base seed: 20261230. Each locale uses the base seed plus its position in the fixed locale list.
