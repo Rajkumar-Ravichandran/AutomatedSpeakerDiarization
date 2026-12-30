@@ -1,10 +1,11 @@
 import importlib.util
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import ModuleType
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -86,6 +87,41 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--audio", result.stdout)
         self.assertIn("--speaker-ref", result.stdout)
+
+    def test_cli_runs_one_local_tinyasr_recording_and_writes_csv(self):
+        with tempfile.TemporaryDirectory() as directory:
+            audio = Path(directory) / "meeting.wav"
+            output = Path(directory) / "meeting.csv"
+            audio.touch()
+            frame = Mock()
+            model_loader = Mock()
+            with (
+                patch.object(self.pipeline, "load_pipeline_dependencies"),
+                patch.object(self.pipeline, "EncoderClassifier", model_loader),
+                patch.object(self.pipeline, "load_known_speaker_embeddings", return_value={}),
+                patch.object(self.pipeline, "run_pipeline", return_value=(frame, 4, None, {})) as run,
+                patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "speaker_identification.py",
+                        "--audio", str(audio),
+                        "--backend", "tinyasr",
+                        "--tinyasr-model", "model.tzf",
+                        "--tinyasr-vad", "vad.onnx",
+                        "--output", str(output),
+                    ],
+                ),
+            ):
+                self.pipeline.main()
+
+        model_loader.from_hparams.assert_called_once()
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0], str(audio))
+        self.assertEqual(run.call_args.kwargs["transcription_backend"], "tinyasr")
+        self.assertEqual(run.call_args.kwargs["tinyasr_model_path"], "model.tzf")
+        self.assertEqual(run.call_args.kwargs["tinyasr_vad_path"], "vad.onnx")
+        frame.to_csv.assert_called_once_with(str(output), index=False)
 
     def test_result_timestamps_preserve_subsecond_alignment(self):
         rows = self.pipeline.build_segment_results(
