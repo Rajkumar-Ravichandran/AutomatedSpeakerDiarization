@@ -180,14 +180,17 @@ Run the existing local diarization pipeline with TinyASR:
 
 ```bash
 python3 speaker_identification.py \
+  --audio meeting.wav \
+  --speakers 3 \
   --backend tinyasr \
   --language en \
   --tinyasr-threads 4 \
   --tinyasr-model tinyasr-models/tinyasr-c2e03f26442a/en-es-it-pt.tzf \
   --tinyasr-vad tinyasr-models/tinyasr-c2e03f26442a/silero_vad.onnx \
-  --clean-audio sample.wav \
-  --noisy-audio sample_noisy.wav
+  --output meeting-diarization.csv
 ```
+
+This command groups the recording into three anonymous speaker clusters. Add one `--speaker-ref path/to/name.wav` option per known speaker to compare clusters with reference voices. The reference filename becomes the speaker label. The CSV contains segment times, text, cluster IDs, and speaker labels. The pipeline downloads its separate SpeechBrain speaker-embedding model the first time it runs.
 
 The worker accepts 16 kHz mono audio and emits timed words. The Python adapter reads recordings in bounded chunks, downmixes stereo audio, and resamples to 16 kHz while it sends samples to the worker. It does not load a complete recording into memory for transcription. The thread count is configurable; use one thread for low CPU use or test higher counts on the target device. The adapter groups words at sentence endings, long pauses, and a 15-second limit. These groups feed the existing speaker-embedding step. The model does not perform speaker diarization.
 
@@ -196,11 +199,12 @@ For local language detection, install the optional 4.4 MB TinyLID model and set 
 ```bash
 python3 scripts/download_tinyasr_models.py --with-language-id
 python3 speaker_identification.py \
+  --audio meeting.wav --speakers 3 \
   --backend tinyasr --language auto --tinyasr-threads 4 \
   --tinyasr-model tinyasr-models/tinyasr-c2e03f26442a/en-es-it-pt.tzf \
   --tinyasr-vad tinyasr-models/tinyasr-c2e03f26442a/silero_vad.onnx \
   --tinyasr-language-id-model tinyasr-models/tinyasr-c2e03f26442a/tinylid.bin \
-  --clean-audio sample.wav --noisy-audio sample_noisy.wav
+  --output meeting-diarization.csv
 ```
 
 TinyLID checks up to the first 30 seconds of audio and selects the most likely language in this ASR pack. Its weights use about 31 MB of runtime memory. TinyLID always selects the closest candidate for speech, even when the recording uses a language outside the pack. Check the reported language and probability. This probability is among the installed language candidates; it is not a calibrated confidence score. If TinyLID detects no speech in the first 30 seconds, the app returns no transcript. The ASR pack and TinyLID model remain separate downloads; the default setup does not download TinyLID.
@@ -300,12 +304,4 @@ This project is open-source and free to use under the MIT License.
 
 
 
-## Run the example pipeline
-
-Place `sample.wav`, `sample_noisy.wav`, and the known speaker recordings (`speaker_A.wav` through `speaker_E.wav`) in the project directory, then run:
-
-```bash
-python speaker_identification.py
-```
-
-Importing `speaker_identification` defines the pipeline helpers without downloading models or processing audio. The example run downloads the SpeechBrain model on first use.
+Importing `speaker_identification` defines the pipeline helpers without downloading models or processing audio. A CLI run downloads the SpeechBrain model on first use.

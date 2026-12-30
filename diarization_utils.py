@@ -72,9 +72,11 @@ def compare_durations(clean_seconds, noisy_seconds):
     return difference, percentage
 
 
-def validate_known_speaker_embeddings(embeddings, expected_dimension=None):
-    """Require finite, non-zero 1D reference vectors of a shared dimension."""
+def validate_known_speaker_embeddings(embeddings, expected_dimension=None, *, allow_empty=False):
+    """Validate finite, non-zero 1D reference vectors of a shared dimension."""
     if not isinstance(embeddings, Mapping) or not embeddings:
+        if allow_empty and isinstance(embeddings, Mapping):
+            return embeddings
         raise ValueError("at least one known-speaker embedding must be loaded")
     if expected_dimension is not None and (
         isinstance(expected_dimension, bool)

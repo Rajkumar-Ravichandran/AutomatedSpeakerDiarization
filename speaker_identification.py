@@ -16,6 +16,7 @@
 import argparse
 import traceback
 from datetime import timedelta
+from pathlib import Path
 
 import librosa
 import numpy as np
@@ -29,7 +30,6 @@ from speechbrain.inference.classifiers import EncoderClassifier
 
 from diarization_utils import (
     can_cluster_embedding_count,
-    compare_durations,
     speaker_labels_from_paths,
     validate_cluster_count,
     validate_known_speaker_embeddings,
@@ -313,7 +313,7 @@ def run_pipeline(
 ):
     """Run the complete speaker diarization and identification pipeline."""
     validate_cluster_count(n_clusters)
-    validate_known_speaker_embeddings(known_speaker_embeddings)
+    validate_known_speaker_embeddings(known_speaker_embeddings, allow_empty=True)
     similarity_threshold = validate_similarity_threshold(similarity_threshold)
     print("\n" + "="*50)
     print(f"Processing audio file: {audio_file}")
@@ -340,7 +340,9 @@ def run_pipeline(
     # Step 3: Cluster only when enough embeddings exist for the requested speakers.
     if can_cluster_embedding_count(len(embeddings), n_clusters):
         validate_known_speaker_embeddings(
-            known_speaker_embeddings, expected_dimension=embeddings.shape[1]
+            known_speaker_embeddings,
+            expected_dimension=embeddings.shape[1],
+            allow_empty=True,
         )
         labels, centroids = cluster_embeddings(embeddings, n_clusters)
 
@@ -348,11 +350,15 @@ def run_pipeline(
         cluster_avg_embeddings = compute_cluster_averages(embeddings, labels, n_clusters)
 
         # Step 5: Assign speaker labels to clusters
-        speaker_assignments, similarity_scores = assign_speaker_labels(
-            cluster_avg_embeddings,
-            known_speaker_embeddings,
-            similarity_threshold
-        )
+        if known_speaker_embeddings:
+            speaker_assignments, similarity_scores = assign_speaker_labels(
+                cluster_avg_embeddings,
+                known_speaker_embeddings,
+                similarity_threshold
+            )
+        else:
+            speaker_assignments = {cluster_id: "Unknown" for cluster_id in cluster_avg_embeddings}
+            similarity_scores = {}
 
         # Step 6: Annotate every transcript segment. Segments whose embedding
         # extraction failed remain visible as unassigned instead of disappearing.
@@ -384,7 +390,16 @@ def run_pipeline(
         return pd.DataFrame(results), len(segments), None, {}
 
 def main():
-    parser = argparse.ArgumentParser(description="Run local speaker diarization and identification.")
+    parser = argparse.ArgumentParser(
+        description="Diarize one local recording and optionally identify known speakers."
+    )
+    parser.add_argument("--audio", required=True, help="Recording to transcribe and diarize.")
+    parser.add_argument(
+        "--speaker-ref", action="append", default=[], metavar="AUDIO",
+        help="Reference recording for one known speaker. Repeat once per speaker."
+    )
+    parser.add_argument("--speakers", type=int, default=2, help="Number of speaker clusters.")
+    parser.add_argument("--output", default="diarization.csv", help="Output CSV path.")
     parser.add_argument("--backend", choices=("whisper", "tinyasr"), default="whisper")
     parser.add_argument("--language", default="en", help="One language code, or 'auto' for TinyASR with TinyLID.")
     parser.add_argument("--tinyasr-model", help="Path to an uncompressed TinyASR .tzf model.")
@@ -392,43 +407,28 @@ def main():
     parser.add_argument("--tinyasr-language-id-model", help="Optional TinyLID model path. Required with --language auto.")
     parser.add_argument("--tinyasr-worker", help="Path to a built tinyasr-worker executable.")
     parser.add_argument("--tinyasr-threads", type=int, default=1, help="TinyASR worker threads (1 to 32).")
-    parser.add_argument("--clean-audio", default="sample.wav")
-    parser.add_argument("--noisy-audio", default="sample_noisy.wav")
     args = parser.parse_args()
+    audio_paths = [args.audio, *args.speaker_ref]
+    missing = [path for path in audio_paths if not Path(path).is_file()]
+    if missing:
+        parser.error("audio file does not exist: " + ", ".join(missing))
+    if args.speakers < 1:
+        parser.error("--speakers must be at least 1")
+    if args.backend == "tinyasr" and (not args.tinyasr_model or not args.tinyasr_vad):
+        parser.error("TinyASR requires --tinyasr-model and --tinyasr-vad")
 
-    # Step 4: Load models and process audio files
-
-    # Set device to CPU
-    device = "cpu"
-
-    # Load speaker embedding model
     print("Loading speaker embedding model...")
     embedding_model = EncoderClassifier.from_hparams(
         source="speechbrain/spkrec-ecapa-voxceleb",
         savedir="pretrained_models/spkrec-ecapa-voxceleb",
-        run_opts={"device": device}
+        run_opts={"device": "cpu"}
     )
-
-    # Download and extract audio files if needed
-    # !wget https://drive.google.com/file/d/1ZcSTNF43seMPo0nF8sdXY5922Luc2bqn/view?usp=sharing -O wavs.tar.gz
-    # !tar -xvf wavs.tar.gz
-
-    # Load known speaker embeddings
-    known_speaker_files = [
-        "speaker_A.wav",
-        "speaker_B.wav",
-        "speaker_C.wav",
-        "speaker_D.wav",
-        "speaker_E.wav"
-    ]
-    known_speaker_embeddings = load_known_speaker_embeddings(known_speaker_files, embedding_model)
-
-    # Process clean audio sample
-    df_clean, n_segments_clean, _centroids_clean, similarity_scores_clean = run_pipeline(
-        args.clean_audio,
+    known_speaker_embeddings = load_known_speaker_embeddings(args.speaker_ref, embedding_model)
+    result, segment_count, _centroids, similarity_scores = run_pipeline(
+        args.audio,
         embedding_model,
         known_speaker_embeddings,
-        n_clusters=3,
+        n_clusters=args.speakers,
         whisper_model_name="base",
         similarity_threshold=0.7,
         transcription_backend=args.backend,
@@ -439,92 +439,12 @@ def main():
         tinyasr_worker=args.tinyasr_worker,
         tinyasr_threads=args.tinyasr_threads,
     )
-
-    # Process noisy audio sample
-    df_noisy, n_segments_noisy, _centroids_noisy, similarity_scores_noisy = run_pipeline(
-        args.noisy_audio,
-        embedding_model,
-        known_speaker_embeddings,
-        n_clusters=3,
-        whisper_model_name="base",
-        similarity_threshold=0.7,
-        transcription_backend=args.backend,
-        language=args.language,
-        tinyasr_model_path=args.tinyasr_model,
-        tinyasr_vad_path=args.tinyasr_vad,
-        tinyasr_language_id_path=args.tinyasr_language_id_model,
-        tinyasr_worker=args.tinyasr_worker,
-        tinyasr_threads=args.tinyasr_threads,
-    )
-
-    # Step 5: Infer targeted insights
-
-    # Calculate average cosine similarity scores when at least one cluster was produced.
-    if similarity_scores_clean:
-        avg_sim_clean = sum(similarity_scores_clean.values()) / len(similarity_scores_clean)
-        print(f"\n Average cosine similarity score for clean audio: {avg_sim_clean:.3f}")
-    else:
-        print("\n Average cosine similarity score for clean audio: unavailable (no clusters)")
-
-    if similarity_scores_noisy:
-        avg_sim_noisy = sum(similarity_scores_noisy.values()) / len(similarity_scores_noisy)
-        print(f"\n Average cosine similarity score for noisy audio: {avg_sim_noisy:.3f}")
-    else:
-        print("\n Average cosine similarity score for noisy audio: unavailable (no clusters)")
-
-    # Count clusters in clean sample that meet/exceed threshold of 0.7
-    reliable_clean = sum(1 for score in similarity_scores_clean.values() if score >= 0.7)
-    print(f"\n Clusters in clean sample with similarity >= 0.7: {reliable_clean}")
-
-    # Count clusters in noisy sample that meet/exceed threshold of 0.7
-    reliable_noisy = sum(1 for score in similarity_scores_noisy.values() if score >= 0.7)
-    print(f"\n Clusters in noisy sample with similarity >= 0.7: {reliable_noisy}")
-
-    # Calculate percentage increase only when a clean transcript provides a baseline.
-    if n_segments_clean:
-        pct_increase = ((n_segments_noisy - n_segments_clean) / n_segments_clean) * 100
-        print(f"\n Percentage increase in segments from clean to noisy: {pct_increase:.2f}%")
-    else:
-        print("\n Percentage increase in segments from clean to noisy: unavailable (no clean segments)")
-
-    clean_duration = None
-    if not df_clean.empty:
-        clean_duration = float(sum(df_clean["End_Seconds"] - df_clean["Start_Seconds"]))
-        print(f"\n Total annotated duration (seconds) for clean sample: {clean_duration:.2f}")
-    else:
-        print("\n Total duration for clean sample: unavailable (no annotated segments)")
-
-    noisy_duration = None
-    if not df_noisy.empty:
-        noisy_duration = float(sum(df_noisy["End_Seconds"] - df_noisy["Start_Seconds"]))
-        print(f"\n Total annotated duration (seconds) for noisy sample: {noisy_duration:.2f}")
-    else:
-        print("\n Total duration for noisy sample: unavailable (no annotated segments)")
-
-    if clean_duration is not None and noisy_duration is not None:
-        duration_delta, duration_pct = compare_durations(clean_duration, noisy_duration)
-        print(f"\n Noisy-minus-clean annotated duration: {duration_delta:+.2f} seconds")
-        if duration_pct is None:
-            print(" Percentage duration change: unavailable (clean duration is zero)")
-        else:
-            print(f" Percentage duration change: {duration_pct:+.2f}%")
-
-    # Check which cluster would be assigned at threshold 0.65
-    print("\n Checking which cluster would be assigned at threshold 0.65 but not at 0.7:")
-    for cluster_id, score in similarity_scores_noisy.items():
-        if 0.65 <= score < 0.7:
-            print(f"Cluster {cluster_id} has score {score:.3f}")
-
-    # Find the highest confidence cluster only when clean clusters were produced.
-    if similarity_scores_clean:
-        cluster_id, max_score = max(similarity_scores_clean.items(), key=lambda item: item[1])
-        speaker_label = df_clean.groupby("Cluster")["Speaker_ID"].first().get(cluster_id)
-        print(
-            f"\n Highest confidence cluster in clean sample: Cluster {cluster_id} "
-            f"→ {speaker_label} with score {max_score:.3f}"
-        )
-    else:
-        print("\n Highest confidence cluster in clean sample: unavailable (no clusters)")
+    result.to_csv(args.output, index=False)
+    print(f"Saved {segment_count} transcript segments to {args.output}")
+    if not args.speaker_ref:
+        print("No speaker references were supplied. Cluster labels are anonymous.")
+    elif not similarity_scores:
+        print("Speaker identity matches are unavailable for this recording.")
 
 
 if __name__ == "__main__":

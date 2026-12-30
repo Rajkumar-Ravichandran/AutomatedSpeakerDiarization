@@ -175,6 +175,9 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
             def __init__(self, rows):
                 self.rows = rows
 
+            def __getitem__(self, columns):
+                return [{column: row[column] for column in columns} for row in self.rows]
+
         self.pipeline.pd.DataFrame = FakeDataFrame
         with (
             patch.object(self.pipeline, "transcribe_audio", return_value=segments),
@@ -196,6 +199,38 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
         self.assertEqual([row["Speaker_ID"] for row in frame.rows], ["Unknown", "Unknown"])
         self.assertEqual([row["Cluster"] for row in frame.rows], [None, None])
         self.assertIsNone(centroids)
+        self.assertEqual(scores, {})
+
+    def test_run_pipeline_supports_anonymous_clusters_without_reference_recordings(self):
+        segments = [
+            {"start": 0.0, "end": 1.0, "text": "first speaker"},
+            {"start": 1.0, "end": 2.0, "text": "second speaker"},
+        ]
+
+        class FakeDataFrame:
+            def __init__(self, rows):
+                self.rows = rows
+
+            def __getitem__(self, columns):
+                return [{column: row[column] for column in columns} for row in self.rows]
+
+        with (
+            patch.object(self.pipeline, "transcribe_audio", return_value=segments),
+            patch.object(
+                self.pipeline,
+                "compute_segment_embeddings",
+                return_value=(np.array([[1.0, 0.0], [0.0, 1.0]]), 2.0, [0, 1]),
+            ),
+            patch.object(self.pipeline, "cluster_embeddings", return_value=(np.array([0, 1]), np.eye(2))),
+        ):
+            self.pipeline.pd.DataFrame = FakeDataFrame
+            frame, count, _centroids, scores = self.pipeline.run_pipeline(
+                "offline.wav", embedding_model=object(), known_speaker_embeddings={}, n_clusters=2
+            )
+
+        self.assertEqual(count, 2)
+        self.assertEqual([row["Cluster"] for row in frame.rows], [0, 1])
+        self.assertEqual([row["Speaker_ID"] for row in frame.rows], ["Unknown", "Unknown"])
         self.assertEqual(scores, {})
 
 
