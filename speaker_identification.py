@@ -67,6 +67,7 @@ def transcribe_audio(
     backend="whisper",
     tinyasr_model_path=None,
     tinyasr_vad_path=None,
+    tinyasr_language_id_path=None,
     tinyasr_worker=None,
     tinyasr_threads=1,
 ):
@@ -84,6 +85,7 @@ def transcribe_audio(
             language=language,
             asr_model=tinyasr_model_path,
             vad_model=tinyasr_vad_path,
+            language_id_model=tinyasr_language_id_path,
             worker=tinyasr_worker,
             beam_size=beam_size,
             threads=tinyasr_threads,
@@ -305,6 +307,7 @@ def run_pipeline(
     language="en",
     tinyasr_model_path=None,
     tinyasr_vad_path=None,
+    tinyasr_language_id_path=None,
     tinyasr_worker=None,
     tinyasr_threads=1,
 ):
@@ -324,6 +327,7 @@ def run_pipeline(
         backend=transcription_backend,
         tinyasr_model_path=tinyasr_model_path,
         tinyasr_vad_path=tinyasr_vad_path,
+        tinyasr_language_id_path=tinyasr_language_id_path,
         tinyasr_worker=tinyasr_worker,
         tinyasr_threads=tinyasr_threads,
     )
@@ -382,9 +386,10 @@ def run_pipeline(
 def main():
     parser = argparse.ArgumentParser(description="Run local speaker diarization and identification.")
     parser.add_argument("--backend", choices=("whisper", "tinyasr"), default="whisper")
-    parser.add_argument("--language", default="en", help="One language code for TinyASR or Whisper.")
+    parser.add_argument("--language", default="en", help="One language code, or 'auto' for TinyASR with TinyLID.")
     parser.add_argument("--tinyasr-model", help="Path to an uncompressed TinyASR .tzf model.")
     parser.add_argument("--tinyasr-vad", help="Path to the TinyASR Silero VAD .onnx model.")
+    parser.add_argument("--tinyasr-language-id-model", help="Optional TinyLID model path. Required with --language auto.")
     parser.add_argument("--tinyasr-worker", help="Path to a built tinyasr-worker executable.")
     parser.add_argument("--tinyasr-threads", type=int, default=1, help="TinyASR worker threads (1 to 32).")
     parser.add_argument("--clean-audio", default="sample.wav")
@@ -430,6 +435,7 @@ def main():
         language=args.language,
         tinyasr_model_path=args.tinyasr_model,
         tinyasr_vad_path=args.tinyasr_vad,
+        tinyasr_language_id_path=args.tinyasr_language_id_model,
         tinyasr_worker=args.tinyasr_worker,
         tinyasr_threads=args.tinyasr_threads,
     )
@@ -446,6 +452,7 @@ def main():
         language=args.language,
         tinyasr_model_path=args.tinyasr_model,
         tinyasr_vad_path=args.tinyasr_vad,
+        tinyasr_language_id_path=args.tinyasr_language_id_model,
         tinyasr_worker=args.tinyasr_worker,
         tinyasr_threads=args.tinyasr_threads,
     )
