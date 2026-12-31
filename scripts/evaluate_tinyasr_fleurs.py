@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
+import math
 import platform
 import tempfile
 import time
@@ -69,6 +71,77 @@ def normalize(text: str) -> str:
     if current:
         words.append("".join(current))
     return " ".join(words)
+
+
+def validate_noise_conditions(values: Sequence[float]) -> list[float]:
+    """Validate unique input SNR conditions for the optional noise stress test."""
+    conditions: list[float] = []
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError("noise SNR values must be numbers")
+        snr_db = float(value)
+        if not math.isfinite(snr_db) or not -20 <= snr_db <= 60:
+            raise ValueError("noise SNR values must be finite numbers from -20 to 60 dB")
+        if snr_db in conditions:
+            raise ValueError("noise SNR values must not contain duplicates")
+        conditions.append(snr_db)
+    return conditions
+
+
+def write_noisy_audio(
+    audio_bytes: bytes, output_path: Path, *, snr_db: float, seed: int
+) -> float:
+    """Write mono float WAV with deterministic Gaussian noise at the requested SNR.
+
+    The signal and noise receive the same attenuation when needed to avoid
+    clipping. The returned SNR is measured from the generated arrays.
+    """
+    import numpy as np
+    import soundfile as sf
+
+    conditions = validate_noise_conditions([snr_db])
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise ValueError("noise seed must be a non-negative integer")
+    if not isinstance(audio_bytes, bytes) or not audio_bytes:
+        raise ValueError("audio_bytes must contain encoded audio")
+    try:
+        samples, sample_rate = sf.read(
+            io.BytesIO(audio_bytes), dtype="float64", always_2d=True
+        )
+    except (RuntimeError, ValueError) as error:
+        raise ValueError("audio bytes must contain audio supported by SoundFile") from error
+    if samples.size == 0 or not np.isfinite(samples).all():
+        raise ValueError("audio must contain finite samples")
+
+    signal = samples.mean(axis=1, dtype=np.float64)
+    signal_power = float(np.mean(np.square(signal)))
+    if not math.isfinite(signal_power) or signal_power <= 0:
+        raise ValueError("audio must have non-zero signal power")
+
+    rng = np.random.default_rng(seed)
+    noise = rng.normal(size=signal.size)
+    noise -= noise.mean()
+    noise_power = float(np.mean(np.square(noise)))
+    if not math.isfinite(noise_power) or noise_power <= 0:
+        raise ValueError("generated noise must have non-zero power")
+    target_noise_power = signal_power / (10 ** (conditions[0] / 10))
+    noise *= math.sqrt(target_noise_power / noise_power)
+    mixture = signal + noise
+    peak = float(np.max(np.abs(mixture), initial=0.0))
+    scale = min(1.0, 0.999 / peak) if peak else 1.0
+    signal *= scale
+    noise *= scale
+    mixture *= scale
+    measured_snr = 10 * math.log10(
+        float(np.mean(np.square(signal))) / float(np.mean(np.square(noise)))
+    )
+    sf.write(output_path, mixture.astype(np.float32), sample_rate, subtype="FLOAT")
+    return measured_snr
+
+
+def _condition_seed(seed: int, config: str, ordinal: int, snr_db: float) -> int:
+    payload = f"{seed}:{config}:{ordinal}:{snr_db:.12g}".encode("ascii")
+    return int.from_bytes(hashlib.sha256(payload).digest()[:8], "big")
 
 
 def edit_distance(reference: Sequence[Any], hypothesis: Sequence[Any]) -> int:
@@ -173,6 +246,20 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument("--whisper-beam-size", type=int, default=5)
     parser.add_argument("--whisper-best-of", type=int, default=5)
     parser.add_argument(
+        "--noise-snr-db",
+        type=float,
+        nargs="+",
+        default=[],
+        metavar="DB",
+        help="also evaluate deterministic Gaussian-noise copies at these input SNRs",
+    )
+    parser.add_argument(
+        "--noise-seed",
+        type=int,
+        default=20261231,
+        help="base seed for paired noise conditions (default: 20261231)",
+    )
+    parser.add_argument(
         "--output", type=Path, help="write the result JSON to this path"
     )
     return parser
@@ -221,6 +308,18 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         faster_whisper_version = version("faster-whisper")
         ctranslate2_version = version("ctranslate2")
     config = args.config
+    noise_conditions = validate_noise_conditions(args.noise_snr_db)
+    if (
+        isinstance(args.noise_seed, bool)
+        or not isinstance(args.noise_seed, int)
+        or args.noise_seed < 0
+    ):
+        raise ValueError("noise seed must be a non-negative integer")
+    numpy_version = None
+    if noise_conditions:
+        import numpy as np
+
+        numpy_version = np.__version__
     language = args.language or LANGUAGE_BY_CONFIG[config]
     if args.asr_model is None:
         args.asr_model = Path(
@@ -258,6 +357,16 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     whisper_better_rows = 0
     whisper_equal_rows = 0
     whisper_worse_rows = 0
+    noisy_totals = {
+        snr_db: {
+            "word_errors": 0,
+            "reference_words": 0,
+            "character_errors": 0,
+            "reference_characters": 0,
+        }
+        for snr_db in noise_conditions
+    }
+    noisy_inference_seconds = dict.fromkeys(noise_conditions, 0.0)
     examples: list[dict[str, Any]] = []
     started = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="tinyasr-fleurs-") as directory:
@@ -298,6 +407,40 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 "id": row.get("id"),
                 "tinyasr": tinyasr_score,
             }
+            if noise_conditions:
+                example["noise_conditions"] = {}
+                for snr_db in noise_conditions:
+                    condition_seed = _condition_seed(
+                        args.noise_seed, config, ordinal, snr_db
+                    )
+                    noisy_path = temp_dir / f"fleurs-{ordinal:04d}-{snr_db:g}db.wav"
+                    measured_snr_db = write_noisy_audio(
+                        audio["bytes"],
+                        noisy_path,
+                        snr_db=snr_db,
+                        seed=condition_seed,
+                    )
+                    noisy_started = time.perf_counter()
+                    noisy_segments = transcribe_with_tinyasr(
+                        noisy_path,
+                        language=language,
+                        asr_model=args.asr_model,
+                        vad_model=args.vad_model,
+                        worker=args.worker,
+                        beam_size=args.beam_size,
+                        threads=args.threads,
+                    )
+                    noisy_inference_seconds[snr_db] += time.perf_counter() - noisy_started
+                    noisy_hypothesis = normalize(
+                        " ".join(str(segment["text"]) for segment in noisy_segments)
+                    )
+                    noisy_score = score_text(reference, noisy_hypothesis)
+                    add_scores(noisy_totals[snr_db], noisy_score)
+                    example["noise_conditions"][f"{snr_db:g}db"] = {
+                        "seed": condition_seed,
+                        "measured_snr_db": measured_snr_db,
+                        "tinyasr": noisy_score,
+                    }
             if whisper_model is not None:
                 whisper_started = time.perf_counter()
                 whisper_segments, _ = whisper_model.transcribe(
@@ -378,6 +521,30 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
             "faster_whisper_better": whisper_better_rows,
             "equal": whisper_equal_rows,
             "faster_whisper_worse": whisper_worse_rows,
+        }
+    if noise_conditions:
+        result["noise_robustness"] = {
+            "noise_type": "zero-mean additive Gaussian white noise",
+            "snr_definition": "full-clip RMS signal-to-noise ratio before TinyASR resampling, including silence",
+            "noise_generator": "numpy.default_rng with PCG64",
+            "numpy_version": numpy_version,
+            "peak_handling": "common signal and noise attenuation only when needed to prevent clipping",
+            "base_seed": args.noise_seed,
+            "seed_method": "first 64 bits of SHA-256(base seed, locale, row ordinal, SNR)",
+            "sample_count": len(examples),
+            "conditions": {
+                f"{snr_db:g}db": {
+                    "requested_snr_db": snr_db,
+                    "inference_seconds": round(noisy_inference_seconds[snr_db], 3),
+                    **format_metrics(noisy_totals[snr_db]),
+                }
+                for snr_db in noise_conditions
+            },
+            "limits": [
+                "Synthetic white noise is not a substitute for room noise, competing speech, reverberation, or real-device recordings.",
+                "The sample uses the selected FLEURS split and evenly spaced row ordinals; results do not generalize to other speech domains.",
+                "Confidence intervals are not computed by this command.",
+            ],
         }
     return result
 

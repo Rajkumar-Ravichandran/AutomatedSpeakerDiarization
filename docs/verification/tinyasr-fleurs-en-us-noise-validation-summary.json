@@ -1,0 +1,92 @@
+{
+  "dataset": "google/fleurs",
+  "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+  "config": "en_us",
+  "split": "validation",
+  "noise_type": "zero-mean additive Gaussian white noise",
+  "snr_definition": "full-clip RMS signal-to-noise ratio before TinyASR resampling, including silence",
+  "noise_generator": "numpy.default_rng with PCG64",
+  "numpy_version": "2.5.5",
+  "peak_handling": "common signal and noise attenuation only when needed to prevent clipping",
+  "base_seed": 20261231,
+  "interval_method": "paired percentile bootstrap; resample sentence IDs and keep repeated rows together",
+  "wer_and_cer_delta_units": "percentage points",
+  "results": [
+    {
+      "condition": "20db",
+      "recordings": 394,
+      "sentence_clusters": 150,
+      "sentence_cluster_size_min": 1,
+      "sentence_cluster_size_max": 3,
+      "clean_wer": 0.10597140454163162,
+      "noisy_wer": 0.1254355400696864,
+      "wer_delta_percentage_points": 1.946413552805479,
+      "wer_delta_ci_95_percentage_points": [
+        0.9587053658030568,
+        3.1137583533832336
+      ],
+      "clean_cer": 0.05328192961644919,
+      "noisy_cer": 0.06722024515618821,
+      "cer_delta_percentage_points": 1.3938315539739023,
+      "cer_delta_ci_95_percentage_points": [
+        0.33024290533882356,
+        2.665812994285495
+      ],
+      "bootstrap_replicates": 10000,
+      "seed": 20261231
+    },
+    {
+      "condition": "10db",
+      "recordings": 394,
+      "sentence_clusters": 150,
+      "sentence_cluster_size_min": 1,
+      "sentence_cluster_size_max": 3,
+      "clean_wer": 0.10597140454163162,
+      "noisy_wer": 0.22107413192358524,
+      "wer_delta_percentage_points": 11.510272738195363,
+      "wer_delta_ci_95_percentage_points": [
+        9.418640461022154,
+        13.766750943604542
+      ],
+      "clean_cer": 0.05328192961644919,
+      "noisy_cer": 0.14773625939106366,
+      "cer_delta_percentage_points": 9.445432977461447,
+      "cer_delta_ci_95_percentage_points": [
+        7.269984986580633,
+        11.823077346206944
+      ],
+      "bootstrap_replicates": 10000,
+      "seed": 20261232
+    },
+    {
+      "condition": "0db",
+      "recordings": 394,
+      "sentence_clusters": 150,
+      "sentence_cluster_size_min": 1,
+      "sentence_cluster_size_max": 3,
+      "clean_wer": 0.10597140454163162,
+      "noisy_wer": 0.6172053346149226,
+      "wer_delta_percentage_points": 51.123393007329085,
+      "wer_delta_ci_95_percentage_points": [
+        47.84762231342447,
+        54.417763748112634
+      ],
+      "clean_cer": 0.05328192961644919,
+      "noisy_cer": 0.5378855278766311,
+      "cer_delta_percentage_points": 48.4603598260182,
+      "cer_delta_ci_95_percentage_points": [
+        44.672405391467294,
+        52.32094270142972
+      ],
+      "bootstrap_replicates": 10000,
+      "seed": 20261233
+    }
+  ],
+  "limits": [
+    "Intervals describe the selected FLEURS split and synthetic noise conditions only.",
+    "White noise does not represent room acoustics, competing speech, reverberation, or device noise.",
+    "Repeated sentence IDs are kept together; the saved rows do not retain speaker IDs, so the intervals do not adjust for speakers.",
+    "The intervals for multiple SNR conditions are not adjusted for multiple comparisons.",
+    "The intervals describe benchmark sampling variation, not model, device, or real-world uncertainty."
+  ]
+}

@@ -281,6 +281,46 @@ python -m scripts.evaluate_tinyasr_fleurs --split validation --limit 394 \
   --output docs/verification/tinyasr-fleurs-en-us-validation.json
 ```
 
+To measure performance under controlled synthetic background noise, add `--noise-snr-db` with
+one or more signal-to-noise ratios in decibels. The evaluator makes deterministic zero-mean
+Gaussian white-noise copies for each selected recording, runs TinyASR on each copy, and reports
+WER and CER beside the clean result. It records the base seed and each row-condition seed. Noise
+SNR uses full-clip RMS before TinyASR resamples the audio, including any leading and trailing
+silence. The generated WAV files stay in a temporary
+folder and are deleted when the run ends. The JSON stores only row IDs and error counts.
+
+Run the full pinned English validation split at 20, 10, and 0 dB:
+
+```bash
+python -m scripts.evaluate_tinyasr_fleurs --config en_us --split validation --limit 394 \
+  --beam-size 4 --threads 4 --noise-snr-db 20 10 0 --noise-seed 20261231 \
+  --output docs/verification/tinyasr-fleurs-en-us-noise-validation.json
+```
+
+The report describes this FLEURS split and these synthetic noise levels. White noise does not
+represent room acoustics, competing speech, reverberation, or device noise. The command does not
+calculate confidence intervals. Use the paired sentence-cluster bootstrap to summarize changes
+from clean audio:
+
+```bash
+python -m scripts.summarize_tinyasr_noise_bootstrap \
+  docs/verification/tinyasr-fleurs-en-us-noise-validation.json \
+  --replicates 10000 --seed 20261231 \
+  --output docs/verification/tinyasr-fleurs-en-us-noise-validation-summary.json \
+  --markdown-output docs/verification/tinyasr-fleurs-en-us-noise-validation-summary.md
+```
+
+The summary reports noisy-minus-clean WER and CER changes in percentage points. It resamples
+FLEURS sentence IDs and keeps repeated prompts together. The intervals describe sampling variation
+in this read-speech benchmark. They do not measure model, device, or real-world uncertainty and are
+not a deployment guarantee. Intervals across the three SNR conditions are not adjusted for multiple
+comparisons.
+
+The full 394-row English validation result measured 10.6% clean WER, 12.5% at 20 dB, 22.1% at
+10 dB, and 61.7% at 0 dB. The paired WER increases were 1.95 points (95% CI 0.96 to 3.11),
+11.51 points (9.42 to 13.77), and 51.12 points (47.85 to 54.42). See the [machine-readable run](docs/verification/tinyasr-fleurs-en-us-noise-validation.json)
+and the [bootstrap summary](docs/verification/tinyasr-fleurs-en-us-noise-validation-summary.md).
+
 ### Review error rates by FLEURS gender label
 
 The subgroup report reuses saved per-recording error counts. It streams the pinned FLEURS `id` and `gender` columns, then joins each saved result by row ordinal and checks the FLEURS ID. It does not run either speech model or save audio, transcript text, row IDs, or individual labels in the aggregate report.
