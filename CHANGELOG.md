@@ -2,6 +2,13 @@
 
 This file records notable project changes by implementation date.
 
+## 2026-12-31
+
+- Added an offline RTTM-to-pipeline CSV diarization scorer with global speaker mapping, overlap-aware DER components, configurable collars, and deterministic tests.
+- Used anonymous cluster IDs from pipeline output when named speaker IDs are unavailable.
+- Added a synthetic overlap example and saved report that run without audio or model downloads.
+- Added optional UEM region filtering so DER excludes recording time without reference coverage.
+
 ## 2026-12-30
 
 - Added a reproducible FLEURS error report by dataset-provided gender class, with sentence-ID cluster intervals and explicit limits.

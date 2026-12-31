@@ -90,6 +90,35 @@ ruff check speaker_identification.py diarization_utils.py tinyasr_backend.py scr
 
 The tests stub model-heavy dependencies and do not download audio, model weights, or data.
 
+### Measure diarization quality
+
+The pipeline can compare its CSV output with a reference RTTM file. This produces duration-weighted diarization error rate (DER), with missed speech, false alarms, and speaker confusion reported separately. Speaker names are matched by one global, one-to-one assignment for the recording. Overlapping reference turns count each active speaker. The scorer ignores transcript text.
+
+```bash
+python3 -m scripts.evaluate_diarization \
+  --reference meeting.rttm \
+  --hypothesis meeting-diarization.csv \
+  --uri meeting \
+  --uem meeting.uem \
+  --collar-seconds 0.0 \
+  --output meeting-der.json
+```
+
+Use `--uri` when the RTTM or UEM file has more than one recording ID. The optional four-field UEM file limits scoring to its annotated time regions. Overlapping or adjacent regions are combined. The default collar is zero. A collar value is the total excluded time centered on each reference turn boundary; overlapping collars are combined. The JSON report includes DER, component durations, reference speaker-time, the selected speaker mapping, collar size, scored regions, and turn counts. DER can exceed 100% when errors exceed reference speaker-time.
+
+Run the bundled synthetic overlap example without audio or model downloads:
+
+```bash
+python3 -m scripts.evaluate_diarization \
+  --reference examples/diarization-reference.rttm \
+  --hypothesis examples/diarization-hypothesis.csv \
+  --uri synthetic-meeting
+```
+
+The checked output is [`examples/diarization-example-report.json`](examples/diarization-example-report.json). It has zero DER because the two anonymous clusters match the two reference speakers, including one second of overlapping speech. The example checks the scorer; it is not a model-performance result.
+
+When the pipeline has no named speaker references, its CSV uses `Unknown` for `Speaker_ID` and retains anonymous cluster IDs in `Cluster`. The scorer uses those cluster IDs so it does not collapse every cluster into one speaker. Rows without a cluster remain one `Unknown` hypothesis speaker. The current pipeline emits one label per transcript segment and cannot represent simultaneous hypothesis speakers. Reference overlap is still scored and can add missed speaker-time. This score measures diarization labels and speech intervals; it does not measure transcript accuracy.
+
 ## Local TinyASR transcription
 
 Use Python 3.11 or newer. Install the audio and development packages in a project virtual environment:
