@@ -273,6 +273,14 @@ python -m scripts.evaluate_tinyasr_fleurs --limit 647 --beam-size 4 --threads 4 
 
 The default uses 50 evenly spaced rows from the pinned split. The full split takes longer. The evaluator requires the TinyASR worker and verified local models from the setup steps above. It stores per-row error counts and aggregate metrics, not the dataset audio or transcripts. The current streamed-input check and its 50-row result are in [`docs/verification/tinyasr-streaming-fleurs-en-us-50.md`](docs/verification/tinyasr-streaming-fleurs-en-us-50.md).
 
+Each new evaluation report also records per-recording TinyASR call time, recording duration,
+and real-time factor (call time divided by audio duration). The summary reports median and
+nearest-rank p95 call latency. A call includes the local worker startup and model load, so this
+measures one-file end-to-end latency for this adapter. Aggregate real-time factor is total
+TinyASR call time divided by total audio duration. It does not measure sustained streaming,
+memory use, or performance on other hardware. The [50-recording runtime report](docs/verification/tinyasr-runtime-fleurs-en-us-50.md)
+includes the exact run settings and machine-readable results.
+
 Run all rows in the English validation split with:
 
 ```bash

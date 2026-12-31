@@ -8,6 +8,7 @@ import io
 import json
 import math
 import platform
+import statistics
 import tempfile
 import time
 import unicodedata
@@ -214,6 +215,26 @@ def format_metrics(total: dict[str, int]) -> dict[str, int | float | None]:
     }
 
 
+def summarize_latency(values: Sequence[float]) -> dict[str, float | None]:
+    """Summarize per-recording inference latency with a nearest-rank p95."""
+    checked: list[float] = []
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError("latency values must be numbers")
+        number = float(value)
+        if not math.isfinite(number) or number < 0:
+            raise ValueError("latency values must be finite and non-negative")
+        checked.append(number)
+    if not checked:
+        return {"median_seconds": None, "p95_nearest_rank_seconds": None}
+    ordered = sorted(checked)
+    p95_index = max(0, math.ceil(0.95 * len(ordered)) - 1)
+    return {
+        "median_seconds": round(statistics.median(ordered), 6),
+        "p95_nearest_rank_seconds": round(ordered[p95_index], 6),
+    }
+
+
 def get_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -365,6 +386,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "reference_characters": 0,
     }
     tinyasr_inference_seconds = 0.0
+    per_recording_inference_seconds: list[float] = []
     whisper_inference_seconds = 0.0
     audio_seconds = 0.0
     whisper_better_rows = 0
@@ -409,16 +431,26 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 beam_size=args.beam_size,
                 threads=args.threads,
             )
-            tinyasr_inference_seconds += time.perf_counter() - tinyasr_started
+            inference_seconds = time.perf_counter() - tinyasr_started
+            tinyasr_inference_seconds += inference_seconds
+            per_recording_inference_seconds.append(inference_seconds)
             hypothesis = normalize(
                 " ".join(str(segment["text"]) for segment in segments)
             )
             tinyasr_score = score_text(reference, hypothesis)
             add_scores(tinyasr_totals, tinyasr_score)
+            recording_audio_seconds = float(row.get("num_samples", 0)) / 16_000
             example = {
                 "ordinal": ordinal,
                 "id": row.get("id"),
                 "tinyasr": tinyasr_score,
+                "tinyasr_inference_seconds": round(inference_seconds, 6),
+                "audio_seconds": round(recording_audio_seconds, 6),
+                "real_time_factor": round(
+                    inference_seconds / recording_audio_seconds, 6
+                )
+                if recording_audio_seconds > 0
+                else None,
             }
             if noise_conditions:
                 example["noise_conditions"] = {}
@@ -478,7 +510,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 else:
                     whisper_worse_rows += 1
                 example["faster_whisper_base"] = whisper_score
-            audio_seconds += float(row.get("num_samples", 0)) / 16_000
+            audio_seconds += recording_audio_seconds
             examples.append(example)
             print(
                 f"[{len(examples):03d}/{args.limit:03d}] id={row.get('id')} "
@@ -496,6 +528,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 f"Expected {split_rows} rows in the pinned FLEURS {config} split; found {observed}"
             )
     elapsed = time.perf_counter() - started
+    latency_summary = summarize_latency(per_recording_inference_seconds)
     result: dict[str, Any] = {
         "dataset": DATASET_ID,
         "dataset_revision": DATASET_REVISION,
@@ -511,6 +544,12 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "elapsed_seconds": round(elapsed, 3),
         "tinyasr_inference_seconds": round(tinyasr_inference_seconds, 3),
         "audio_seconds": round(audio_seconds, 3),
+        "tinyasr_median_call_seconds": latency_summary["median_seconds"],
+        "tinyasr_p95_call_seconds": latency_summary["p95_nearest_rank_seconds"],
+        "tinyasr_latency_percentile_method": "nearest-rank p95",
+        "tinyasr_real_time_factor": round(tinyasr_inference_seconds / audio_seconds, 6)
+        if audio_seconds > 0
+        else None,
         "tinyasr_language": language,
         "beam_size": args.beam_size,
         "threads": args.threads,
