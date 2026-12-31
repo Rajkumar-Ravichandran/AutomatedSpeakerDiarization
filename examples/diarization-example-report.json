@@ -3,6 +3,7 @@
   "collar_seconds": 0.0,
   "der": 0.0,
   "der_percent": 0.0,
+  "error_intervals": [],
   "evaluated_wall_seconds": 4.0,
   "false_alarm_speaker_seconds": 0.0,
   "hypothesis_speakers": 2,

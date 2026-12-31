@@ -213,7 +213,7 @@ def score_diarization(
     excluded = 0
     in_scoring_region = 0
     overlaps = [[0.0] * len(reference_speakers) for _ in hypothesis_speakers]
-    scored_intervals: list[tuple[float, tuple[int, ...], tuple[int, ...]]] = []
+    scored_intervals: list[tuple[float, float, tuple[int, ...], tuple[int, ...]]] = []
     evaluated_wall_seconds = 0.0
     for point_index, start in enumerate(points[:-1]):
         reference_delta, hypothesis_delta, excluded_delta, region_delta = events[start]
@@ -240,7 +240,7 @@ def score_diarization(
         )
         if not active_reference and not active_hypothesis:
             continue
-        scored_intervals.append((duration, active_reference, active_hypothesis))
+        scored_intervals.append((start, end, active_reference, active_hypothesis))
         for hypothesis_speaker in active_hypothesis:
             if (
                 hypothesis_speakers[hypothesis_speaker]
@@ -259,7 +259,9 @@ def score_diarization(
     }
     missed = false_alarm = confusion = reference_speaker_seconds = 0.0
     unassigned_speaker_seconds = 0.0
-    for duration, active_reference, active_hypothesis in scored_intervals:
+    error_intervals: list[dict[str, object]] = []
+    for start, end, active_reference, active_hypothesis in scored_intervals:
+        duration = end - start
         reference_count = len(active_reference)
         hypothesis_count = len(active_hypothesis)
         reference_speaker_seconds += reference_count * duration
@@ -270,15 +272,33 @@ def score_diarization(
             )
             * duration
         )
-        missed += max(0, reference_count - hypothesis_count) * duration
-        false_alarm += max(0, hypothesis_count - reference_count) * duration
+        missed_here = max(0, reference_count - hypothesis_count) * duration
+        false_alarm_here = max(0, hypothesis_count - reference_count) * duration
+        missed += missed_here
+        false_alarm += false_alarm_here
         active_reference_set = set(active_reference)
         correct = sum(
             mapping_indices[speaker] in active_reference_set
             for speaker in active_hypothesis
             if mapping_indices[speaker] is not None
         )
-        confusion += max(0, min(reference_count, hypothesis_count) - correct) * duration
+        confusion_here = max(0, min(reference_count, hypothesis_count) - correct) * duration
+        confusion += confusion_here
+        if missed_here or false_alarm_here or confusion_here:
+            error_intervals.append(
+                {
+                    "start_seconds": start,
+                    "end_seconds": end,
+                    "reference_speakers": [reference_speakers[i] for i in active_reference],
+                    "hypothesis_speakers": [hypothesis_speakers[i] for i in active_hypothesis],
+                    "mapped_hypothesis_speakers": [
+                        mapping.get(hypothesis_speakers[i]) for i in active_hypothesis
+                    ],
+                    "missed_speaker_seconds": missed_here,
+                    "false_alarm_speaker_seconds": false_alarm_here,
+                    "speaker_confusion_seconds": confusion_here,
+                }
+            )
 
     if reference_speaker_seconds <= 0:
         raise ValueError(
@@ -292,6 +312,7 @@ def score_diarization(
         "missed_speaker_seconds": missed,
         "false_alarm_speaker_seconds": false_alarm,
         "speaker_confusion_seconds": confusion,
+        "error_intervals": error_intervals,
         "unassigned_hypothesis_speaker_seconds": unassigned_speaker_seconds,
         "reference_speaker_seconds": reference_speaker_seconds,
         "evaluated_wall_seconds": evaluated_wall_seconds,

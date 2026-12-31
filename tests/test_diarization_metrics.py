@@ -62,6 +62,52 @@ class DiarizationMetricTests(unittest.TestCase):
         self.assertEqual(report["false_alarm_speaker_seconds"], 0)
         self.assertEqual(report["speaker_confusion_seconds"], 1)
         self.assertEqual(report["der"], 0.5)
+        self.assertEqual(
+            report["error_intervals"],
+            [
+                {
+                    "start_seconds": 1.0,
+                    "end_seconds": 2.0,
+                    "reference_speakers": ["B"],
+                    "hypothesis_speakers": ["X"],
+                    "mapped_hypothesis_speakers": ["A"],
+                    "missed_speaker_seconds": 0.0,
+                    "false_alarm_speaker_seconds": 0.0,
+                    "speaker_confusion_seconds": 1.0,
+                }
+            ],
+        )
+
+    def test_error_intervals_localize_missed_and_false_alarm_activity(self):
+        report = score_diarization(
+            [SpeakerTurn(0, 2, "A")],
+            [SpeakerTurn(0, 1, "X"), SpeakerTurn(3, 4, "Y")],
+        )
+
+        self.assertEqual(
+            [
+                (row["start_seconds"], row["end_seconds"])
+                for row in report["error_intervals"]
+            ],
+            [(1.0, 2.0), (3.0, 4.0)],
+        )
+        self.assertEqual(
+            [row["missed_speaker_seconds"] for row in report["error_intervals"]],
+            [1.0, 0.0],
+        )
+        self.assertEqual(
+            [
+                row["false_alarm_speaker_seconds"]
+                for row in report["error_intervals"]
+            ],
+            [0.0, 1.0],
+        )
+
+    def test_perfect_match_has_no_error_intervals(self):
+        report = score_diarization(
+            [SpeakerTurn(0, 2, "A")], [SpeakerTurn(0, 2, "X")]
+        )
+        self.assertEqual(report["error_intervals"], [])
 
     def test_global_mapping_beats_a_greedy_speaker_choice(self):
         reference = [SpeakerTurn(0, 10, "A"), SpeakerTurn(10, 20, "B")]
