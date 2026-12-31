@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+import io
+import tempfile
 import unittest
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
 
 from scripts.evaluate_tinyasr_fleurs import (
     ASR_MODEL_BY_CONFIG,
@@ -14,6 +20,8 @@ from scripts.evaluate_tinyasr_fleurs import (
     get_parser,
     normalize,
     score_text,
+    validate_noise_conditions,
+    write_noisy_audio,
 )
 
 
@@ -34,6 +42,45 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
         self.assertEqual(
             edit_distance(["the", "quick", "fox"], ["a", "quick", "foxes"]), 2
         )
+
+    def test_noise_conditions_validate_range_and_unique_values(self) -> None:
+        self.assertEqual(validate_noise_conditions([20, 10.0, -5]), [20.0, 10.0, -5.0])
+        for values in ([float("nan")], [float("inf")], [-20.1], [60.1], [10, 10]):
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                validate_noise_conditions(values)
+
+    def test_noisy_audio_is_reproducible_and_hits_requested_snr(self) -> None:
+        sample_rate = 16_000
+        time = np.arange(sample_rate, dtype=np.float64) / sample_rate
+        signal = (0.3 * np.sin(2 * np.pi * 440 * time)).astype(np.float32)
+        encoded = io.BytesIO()
+        sf.write(encoded, signal, sample_rate, format="WAV", subtype="FLOAT")
+        source = encoded.getvalue()
+
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / "first.wav"
+            second = Path(directory) / "second.wav"
+            first_snr = write_noisy_audio(source, first, snr_db=10, seed=17)
+            second_snr = write_noisy_audio(source, second, snr_db=10, seed=17)
+            first_audio, first_rate = sf.read(first, dtype="float32")
+            second_audio, second_rate = sf.read(second, dtype="float32")
+
+        self.assertEqual(first_rate, sample_rate)
+        self.assertEqual(second_rate, sample_rate)
+        self.assertTrue(np.array_equal(first_audio, second_audio))
+        self.assertAlmostEqual(first_snr, 10.0, places=6)
+        self.assertAlmostEqual(second_snr, 10.0, places=6)
+        self.assertLessEqual(float(np.max(np.abs(first_audio))), 0.999)
+
+    def test_noisy_audio_rejects_silence_and_invalid_seed(self) -> None:
+        silence = io.BytesIO()
+        sf.write(silence, np.zeros(128, dtype=np.float32), 16_000, format="WAV")
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "noise.wav"
+            with self.assertRaisesRegex(ValueError, "non-zero signal power"):
+                write_noisy_audio(silence.getvalue(), target, snr_db=10, seed=1)
+            with self.assertRaisesRegex(ValueError, "non-negative integer"):
+                write_noisy_audio(silence.getvalue(), target, snr_db=10, seed=-1)
 
     def test_score_text_and_aggregate_metrics(self) -> None:
         score = score_text("the cat", "the dog")
