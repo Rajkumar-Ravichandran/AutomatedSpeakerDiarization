@@ -560,5 +560,6 @@
     "Small groups and unequal recording counts can make intervals wide or unstable. The report does not test equivalence between groups.",
     "The report makes multiple descriptive comparisons and does not adjust intervals for multiple comparisons.",
     "The intervals describe benchmark sampling variation. They do not include model-training or device variation."
-  ]
+  ],
+  "normalization_version": "legacy-v1-unicode-nfkc-casefold-splits-internal-apostrophes"
 }

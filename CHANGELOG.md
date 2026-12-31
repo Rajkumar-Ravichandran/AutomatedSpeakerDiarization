@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2026-12-31
 
+- WER and CER normalization now removes internal apostrophes without splitting the word. Re-ran the full English test and validation splits with the updated scoring rule. Other saved reports retain the earlier rule and now carry a version label.
 - Added deterministic additive-noise stress evaluation for pinned FLEURS splits, with per-row seeds, achieved SNR, aggregate WER/CER, and paired sentence-cluster bootstrap intervals.
 - Added optional TinyASR hotword phrases through a bounded local JSON file. The vocabulary stays out of reports and is ignored by Git. A one-utterance synthetic check reduced WER from 12/26 to 9/26; the report states its limits.
 - Added an offline RTTM-to-pipeline CSV diarization scorer with global speaker mapping, overlap-aware DER components, configurable collars, and deterministic tests.

@@ -54,17 +54,26 @@ ASR_MODEL_BY_CONFIG = {
 }
 WHISPER_MODEL_ID = "Systran/faster-whisper-base"
 WHISPER_REVISION = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
+NORMALIZATION_VERSION = "unicode-nfkc-casefold-internal-apostrophe-v2"
 
 
 def normalize(text: str) -> str:
-    """Return normalized Unicode word tokens and retain combining marks."""
+    """Normalize Unicode tokens and keep internal apostrophes within one word."""
     normalized = unicodedata.normalize("NFKC", text).casefold()
     words: list[str] = []
     current: list[str] = []
-    for character in normalized:
+    apostrophes = {"'", "‘", "’", "ʼ"}
+    for index, character in enumerate(normalized):
         category = unicodedata.category(character)
         if category[0] in {"L", "N", "M"}:
             current.append(character)
+        elif (
+            character in apostrophes
+            and current
+            and index + 1 < len(normalized)
+            and unicodedata.category(normalized[index + 1])[0] in {"L", "N", "M"}
+        ):
+            continue
         elif current:
             words.append("".join(current))
             current.clear()
@@ -81,7 +90,9 @@ def validate_noise_conditions(values: Sequence[float]) -> list[float]:
             raise TypeError("noise SNR values must be numbers")
         snr_db = float(value)
         if not math.isfinite(snr_db) or not -20 <= snr_db <= 60:
-            raise ValueError("noise SNR values must be finite numbers from -20 to 60 dB")
+            raise ValueError(
+                "noise SNR values must be finite numbers from -20 to 60 dB"
+            )
         if snr_db in conditions:
             raise ValueError("noise SNR values must not contain duplicates")
         conditions.append(snr_db)
@@ -109,7 +120,9 @@ def write_noisy_audio(
             io.BytesIO(audio_bytes), dtype="float64", always_2d=True
         )
     except (RuntimeError, ValueError) as error:
-        raise ValueError("audio bytes must contain audio supported by SoundFile") from error
+        raise ValueError(
+            "audio bytes must contain audio supported by SoundFile"
+        ) from error
     if samples.size == 0 or not np.isfinite(samples).all():
         raise ValueError("audio must contain finite samples")
 
@@ -430,7 +443,9 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                         beam_size=args.beam_size,
                         threads=args.threads,
                     )
-                    noisy_inference_seconds[snr_db] += time.perf_counter() - noisy_started
+                    noisy_inference_seconds[snr_db] += (
+                        time.perf_counter() - noisy_started
+                    )
                     noisy_hypothesis = normalize(
                         " ".join(str(segment["text"]) for segment in noisy_segments)
                     )
@@ -490,6 +505,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "split_rows": split_rows,
         "sample_method": "evenly spaced ordinals from the pinned split, including both endpoints",
         "sample_count": len(examples),
+        "normalization_version": NORMALIZATION_VERSION,
         "examples": examples,
         **format_metrics(tinyasr_totals),
         "elapsed_seconds": round(elapsed, 3),

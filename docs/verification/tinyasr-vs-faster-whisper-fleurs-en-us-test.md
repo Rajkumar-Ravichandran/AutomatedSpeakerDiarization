@@ -4,6 +4,8 @@
 
 Both models ran on every recording in the pinned FLEURS `en_us` test split. They used the same normalized references and five-beam decoding.
 
+This saved comparison uses legacy normalization v1, which splits internal apostrophes into separate word tokens. Its JSON records the version. Do not compare its WER values directly with the updated English v2 result.
+
 | Measure | TinyASR | Faster Whisper base |
 | --- | ---: | ---: |
 | Recordings | 647 | 647 |

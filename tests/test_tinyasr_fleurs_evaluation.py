@@ -29,7 +29,9 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
     def test_normalize(self) -> None:
         cases = [
             ("The café—OPEN!", "the café open"),
-            ("don't  stop", "don t stop"),
+            ("don't  stop", "dont stop"),
+            ("don’t stop", "dont stop"),
+            ("the dog's toy", "the dogs toy"),
             ("你好，世界！", "你好 世界"),
             ("यह एक अच्छा वाक्य है।", "यह एक अच्छा वाक्य है"),
             ("", ""),
@@ -37,6 +39,15 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
         for text, expected in cases:
             with self.subTest(text=text):
                 self.assertEqual(normalize(text), expected)
+
+    def test_wer_treats_apostrophe_spelling_as_one_word(self) -> None:
+        self.assertEqual(
+            score_text(normalize("don't stop"), normalize("dont stop"))["word_errors"],
+            0,
+        )
+        self.assertEqual(
+            score_text(normalize("don't"), normalize("do not"))["word_errors"], 2
+        )
 
     def test_edit_distance_counts_word_edits(self) -> None:
         self.assertEqual(

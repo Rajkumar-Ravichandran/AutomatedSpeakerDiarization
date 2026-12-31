@@ -13887,5 +13887,6 @@
     "faster_whisper_better": 31,
     "equal": 142,
     "faster_whisper_worse": 692
-  }
+  },
+  "normalization_version": "legacy-v1-unicode-nfkc-casefold-splits-internal-apostrophes"
 }

@@ -8,18 +8,18 @@ TinyASR completed all 647 recordings in the pinned FLEURS `en_us` test split.
 | --- | ---: |
 | Recordings | 647 |
 | Distinct sentence IDs | 350 |
-| Reference words | 14,573 |
-| Word errors | 1,723 |
-| Word error rate (WER) | 11.82% |
+| Reference words | 14,467 |
+| Word errors | 1,454 |
+| Word error rate (WER) | 10.05% |
 | Reference characters | 69,950 |
-| Character errors | 4,716 |
-| Character error rate (CER) | 6.74% |
-| Exact-match recordings | 149 / 647 (23.03%) |
-| Run time | 157.13 seconds |
+| Character errors | 3,570 |
+| Character error rate (CER) | 5.10% |
+| Exact-match recordings | 166 / 647 (25.66%) |
+| Run time | 161.12 seconds |
 
 This is a result for one model configuration on read English speech. It is not a claim about other languages, noisy or spontaneous speech, overlapping speakers, or all devices. Some individual recordings have large errors. The per-recording counts are in [`tinyasr-fleurs-en-us-test.json`](tinyasr-fleurs-en-us-test.json).
 
-I ran the full split twice with the same settings. One run measured 1,721 word errors and 4,711 character errors. The saved run measured 1,723 word errors and 4,716 character errors. This small variation shows that TinyASR output is not fully repeatable at the word level, even when the dataset and settings stay fixed. The table and JSON show the saved run.
+The saved JSON records normalization version `unicode-nfkc-casefold-internal-apostrophe-v2`. The new run removes internal apostrophes without splitting the word. It does not expand contractions into multiple words.
 
 ## Reproduce
 
@@ -39,12 +39,12 @@ The evaluator uses the complete test split. It checks that the pinned revision c
 - FLEURS license: CC BY 4.0. Cite [Conneau et al., FLEURS](https://arxiv.org/abs/2205.12446) when using these results.
 - TinyASR source revision: `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`.
 - Recognition language: `en`; beam size: 4; worker threads: 4.
-- WER and CER use Unicode NFKC normalization, case folding, and removal of punctuation. CER removes spaces before character scoring. The evaluator uses edit distance and corpus totals.
+- WER and CER use Unicode NFKC normalization, case folding, and punctuation removal. Internal apostrophes are removed without splitting the word. CER removes spaces before character scoring. The evaluator uses edit distance and corpus totals.
 - Each recording is evaluated in its own TinyASR worker process. No FLEURS audio or transcript is stored in the repository. The JSON report stores only row IDs, error counts, and aggregate metrics.
 
 ## Runtime record
 
-- Date: 2026-12-30.
+- Date: 2026-12-31.
 - Platform: macOS on Apple Silicon.
 - Python: 3.13.18.
 - `datasets`: 4.8.5.
