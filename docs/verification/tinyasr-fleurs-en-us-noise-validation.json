@@ -16619,5 +16619,6 @@
     "noise_generator": "numpy.default_rng with PCG64",
     "numpy_version": "2.5.5",
     "peak_handling": "common signal and noise attenuation only when needed to prevent clipping"
-  }
+  },
+  "normalization_version": "legacy-v1-unicode-nfkc-casefold-splits-internal-apostrophes"
 }

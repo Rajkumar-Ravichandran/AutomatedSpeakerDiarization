@@ -19,6 +19,8 @@ The streamed Python adapter completed 50 evenly spaced recordings from the pinne
 
 The run covers read English speech from one test split. It does not establish performance on other languages, noisy or spontaneous speech, overlapping speakers, or all devices. Per-recording error counts are in [`tinyasr-streaming-fleurs-en-us-50.json`](tinyasr-streaming-fleurs-en-us-50.json).
 
+This saved result uses legacy normalization v1, which splits internal apostrophes into separate word tokens. The JSON records this version.
+
 The same 50 recordings produced identical per-recording error counts with 65,536-frame and 8,192-frame input chunks. This checks the resampler across chunk boundaries. It does not compare against a different ASR model.
 
 ## Reproduce

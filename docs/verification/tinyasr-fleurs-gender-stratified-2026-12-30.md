@@ -2,6 +2,8 @@
 
 This report reuses saved per-recording edit counts. It reads only the pinned FLEURS `id` and `gender` metadata. It does not run either speech model or save audio, transcripts, row IDs, or individual labels.
 
+The saved counts use legacy normalization v1, which splits internal apostrophes into separate word tokens. The report JSON records this version. Its English subgroup rates are not directly comparable with the updated English v2 result.
+
 WER and CER are error totals divided by reference totals. Each interval resamples FLEURS sentence IDs and keeps all matched recordings for a sampled sentence together. When Faster Whisper results exist, the difference is TinyASR minus Faster Whisper; negative values favor TinyASR.
 
 | Locale | Dataset label | Recordings | Sentence IDs | TinyASR WER, 95% CI | TinyASR CER, 95% CI | WER difference, pp, 95% CI | CER difference, pp, 95% CI |

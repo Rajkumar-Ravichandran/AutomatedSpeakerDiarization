@@ -261,7 +261,7 @@ The English, Spanish, Italian, and Portuguese model pack is 36,923,569 bytes (ab
 
 The independent evaluator uses pinned validation and test splits from [Google FLEURS](https://huggingface.co/datasets/google/fleurs), licensed CC BY 4.0. It pins the dataset revision, evaluates evenly spaced rows, and reports word error rate (WER) and character error rate (CER). It does not use TinyASR's own benchmark data. The default split is `test`; use `--split validation` to evaluate the pinned validation split.
 
-The full 394-row English validation run measured 10.60% WER and 5.33% CER. The full 647-row English test run measured 11.82% WER and 6.74% CER. TinyASR's [published benchmark](https://dkaraush.github.io/tinyasr/benchmark.html) reports 7.77% WER on English FLEURS, with up to 400 clips per benchmark. That page does not identify the exact row IDs or enough scoring details to reproduce the same evaluation. Treat the published score and these results as separate measurements. See the [validation result and method](docs/verification/tinyasr-fleurs-en-us-validation.md).
+The full 394-row English validation run measured 10.39% WER and 5.33% CER. The full 647-row English test run measured 10.05% WER and 5.10% CER. These results use scoring normalization v2, which removes internal apostrophes without splitting words. Older multilingual, paired, noise, and subgroup reports use normalization v1 and are marked in their result files. TinyASR's [published benchmark](https://dkaraush.github.io/tinyasr/benchmark.html) reports 7.77% WER on English FLEURS, with up to 400 clips per benchmark. That page does not identify the exact row IDs or enough scoring details to reproduce the same evaluation. Treat the published score and these results as separate measurements. See the [validation result and method](docs/verification/tinyasr-fleurs-en-us-validation.md).
 
 Install the evaluation dependency and run all 647 rows in the pinned split:
 
@@ -310,7 +310,7 @@ python -m scripts.summarize_tinyasr_noise_bootstrap \
   --markdown-output docs/verification/tinyasr-fleurs-en-us-noise-validation-summary.md
 ```
 
-The summary reports noisy-minus-clean WER and CER changes in percentage points. It resamples
+The saved noise summary uses normalization v1 and reports noisy-minus-clean WER and CER changes in percentage points. It resamples
 FLEURS sentence IDs and keeps repeated prompts together. The intervals describe sampling variation
 in this read-speech benchmark. They do not measure model, device, or real-world uncertainty and are
 not a deployment guarantee. Intervals across the three SNR conditions are not adjusted for multiple
@@ -347,9 +347,9 @@ python -m scripts.evaluate_tinyasr_fleurs --limit 647 --beam-size 5 \
   --output docs/verification/tinyasr-vs-faster-whisper-fleurs-en-us-test.json
 ```
 
-The full run measured 11.71% WER and 6.74% CER across 647 recordings. See the [full result and method](docs/verification/tinyasr-fleurs-en-us-test.md). This is read English speech; it does not establish performance on spontaneous speech, noisy recordings, or overlapping speakers.
+The historical v1 paired run measured 11.71% WER and 6.74% CER across 647 recordings. This scorer splits internal apostrophes. It is not directly comparable with the updated v2 English result. See the [paired result and method](docs/verification/tinyasr-vs-faster-whisper-fleurs-en-us-test.md). This is read English speech; it does not establish performance on spontaneous speech, noisy recordings, or overlapping speakers.
 
-On the same full split, Faster Whisper base measured 9.78% WER and 4.55% CER. TinyASR used less disk space and had a shorter inference time in this evaluation loop, but the models had different load lifecycles. See the [paired comparison and its timing limits](docs/verification/tinyasr-vs-faster-whisper-fleurs-en-us-test.md).
+On the same full split under v1 scoring, Faster Whisper base measured 9.78% WER and 4.55% CER. TinyASR used less disk space and had a shorter inference time in this evaluation loop, but the models had different load lifecycles. See the [paired comparison and its timing limits](docs/verification/tinyasr-vs-faster-whisper-fleurs-en-us-test.md).
 
 The pinned TinyASR pack also supports Spanish, Italian, and Portuguese. Their FLEURS test splits have different sizes, so use each full count:
 
@@ -365,9 +365,9 @@ python -m scripts.evaluate_tinyasr_fleurs --config pt_br --limit 919 \
   --output docs/verification/tinyasr-fleurs-pt-br-test.json
 ```
 
-The [multilingual comparison](docs/verification/tinyasr-multilingual-fleurs-results.md) reports complete-split scores for the four supported locales. It includes per-recording errors and explains the limits of this read-speech benchmark.
+The [multilingual comparison](docs/verification/tinyasr-multilingual-fleurs-results.md) reports complete-split scores for the four supported locales under v1 scoring. It includes per-recording errors and explains the limits of this read-speech benchmark. These values are not directly comparable with the updated English v2 scores.
 
-The paired comparisons also have [sentence-cluster bootstrap intervals](docs/verification/tinyasr-fleurs-paired-bootstrap.md). On these splits, the intervals place TinyASR's WER 1.93 percentage points above Faster Whisper in English and 4.92, 11.05, and 5.60 points below it in Spanish, Italian, and Brazilian Portuguese. The bootstrap resamples repeated FLEURS sentence IDs as groups and keeps each model pair together. The saved rows do not retain speaker IDs, so these intervals cannot adjust for a speaker appearing under different prompts. Read them as prompt-cluster uncertainty, not speaker-level generalization. They are descriptive and are not adjusted for multiple comparisons. The report uses saved per-recording counts; it does not rerun models or add audio or transcript text.
+The paired comparisons also have [sentence-cluster bootstrap intervals](docs/verification/tinyasr-fleurs-paired-bootstrap.md). These historical v1 results place TinyASR's WER 1.93 percentage points above Faster Whisper in English and 4.92, 11.05, and 5.60 points below it in Spanish, Italian, and Brazilian Portuguese. They are not directly comparable with the updated English v2 result. The bootstrap resamples repeated FLEURS sentence IDs as groups and keeps each model pair together. The saved rows do not retain speaker IDs, so these intervals cannot adjust for a speaker appearing under different prompts. Read them as prompt-cluster uncertainty, not speaker-level generalization. They are descriptive and are not adjusted for multiple comparisons. The report uses saved per-recording counts; it does not rerun models or add audio or transcript text.
 
 Rebuild the uncertainty report with 10,000 deterministic bootstrap draws per locale:
 
@@ -383,7 +383,7 @@ python -m scripts.evaluate_tinyasr_fleurs --config hi_in --limit 418 \
   --output docs/verification/tinyasr-fleurs-hi-in-test.json
 ```
 
-The evaluator selects the Hindi model file for `hi_in` by default. On the full split, TinyASR measured 13.30% WER and 9.26% CER. See the [result and method](docs/verification/tinyasr-fleurs-hi-in-test.md). This is read Hindi speech. It does not establish performance for all accents, spontaneous speech, noise, or overlapping speakers. Faster Whisper base often returned Latin or Urdu script during sample checks, so its exact-script score is not included as a Hindi baseline.
+The evaluator selects the Hindi model file for `hi_in` by default. The historical v1 score measured 13.30% WER and 9.26% CER. See the [result and method](docs/verification/tinyasr-fleurs-hi-in-test.md). This is read Hindi speech. It does not establish performance for all accents, spontaneous speech, noise, or overlapping speakers. Faster Whisper base often returned Latin or Urdu script during sample checks, so its exact-script score is not included as a Hindi baseline.
 
 Evaluate Bengali on all 920 rows:
 
@@ -393,7 +393,7 @@ python -m scripts.evaluate_tinyasr_fleurs --config bn_in --limit 920 --threads 4
   --output docs/verification/tinyasr-fleurs-bn-in-test.json
 ```
 
-The evaluator selects `bn.tzf` for Bengali. On the full split, TinyASR measured 14.83% WER and 5.19% CER. See the [result and method](docs/verification/tinyasr-fleurs-bn-in-test.md). This is read Bengali speech from one split. It does not establish performance on spontaneous speech, noise, overlapping speakers, or all Bengali dialects.
+The evaluator selects `bn.tzf` for Bengali. The historical v1 score measured 14.83% WER and 5.19% CER. See the [result and method](docs/verification/tinyasr-fleurs-bn-in-test.md). This is read Bengali speech from one split. It does not establish performance on spontaneous speech, noise, overlapping speakers, or all Bengali dialects.
 
 Cite the [FLEURS paper](https://arxiv.org/abs/2205.12446) when you use its results.
 

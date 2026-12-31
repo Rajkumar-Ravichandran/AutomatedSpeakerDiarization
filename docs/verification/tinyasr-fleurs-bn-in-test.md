@@ -19,6 +19,8 @@ TinyASR completed all 920 recordings in the pinned Google FLEURS `bn_in` test sp
 
 This measures one model configuration on read Bengali speech from one dataset split. It does not measure spontaneous speech, noise, overlapping speakers, all Bengali dialects, or the speaker-embedding and clustering stages of this project. The per-recording error counts are in [`tinyasr-fleurs-bn-in-test.json`](tinyasr-fleurs-bn-in-test.json). The JSON has no audio or transcript text.
 
+This saved result uses legacy normalization v1, which splits internal apostrophes into separate word tokens. The JSON records this version.
+
 ## Reproduce
 
 Install the evaluation dependency, build the TinyASR worker, and install the verified Bengali pack as described in the README. Then run:

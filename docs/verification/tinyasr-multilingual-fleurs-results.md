@@ -4,6 +4,8 @@
 
 This evaluation compares the pinned TinyASR model pack with Faster Whisper base on the complete test splits for four locales in Google FLEURS. Both models use the same audio and normalized reference for each row. Lower WER and CER are better.
 
+These saved results use legacy normalization v1, which splits internal apostrophes into separate word tokens. The JSON files record this version. Do not compare their WER values directly with the updated English v2 results.
+
 | FLEURS locale | Rows | Reference words | TinyASR WER | Faster Whisper WER | TinyASR CER | Faster Whisper CER | Exact word match, TinyASR / Whisper | Whisper better / tie / worse |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | English (`en_us`) | 647 | 14,573 | 11.71% | 9.78% | 6.74% | 4.55% | 153 / 173 | 219 / 252 / 176 |
@@ -27,7 +29,7 @@ The JSON files keep per-recording error counts. They do not include audio or tra
 - Model: TinyASR source revision `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, with the verified `en-es-it-pt` ASR pack and VAD model.
 - Baseline: Faster Whisper base, revision `ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66`.
 - Both used beam size 5, CPU int8, and four threads. Faster Whisper also used `best_of=5`.
-- Scoring used Unicode NFKC normalization, case folding, and punctuation removal. CER excludes spaces.
+- Scoring used Unicode NFKC normalization, case folding, and punctuation removal. Internal apostrophes split word tokens in this v1 result. CER excludes spaces.
 - The evaluator stores aggregate and per-row error counts. It does not store audio or transcript text.
 
 ## Runtime record

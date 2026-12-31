@@ -19,6 +19,8 @@ TinyASR completed all 418 recordings in the pinned Google FLEURS `hi_in` test sp
 
 This is a result for one model configuration on read Hindi speech. Some recordings have large errors. It does not measure spontaneous speech, noise, overlapping speakers, all accents, or the speaker-embedding and clustering stages of this project. The per-recording error counts are in [`tinyasr-fleurs-hi-in-test.json`](tinyasr-fleurs-hi-in-test.json). The JSON has no audio or transcript text.
 
+This saved result uses legacy normalization v1, which splits internal apostrophes into separate word tokens. The JSON records this version.
+
 ## Reproduce
 
 Install the evaluation dependency, build the TinyASR worker, and install the verified `hi-mr-ur` pack as described in the README. Then run:

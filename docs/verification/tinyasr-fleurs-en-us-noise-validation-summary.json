@@ -88,5 +88,6 @@
     "Repeated sentence IDs are kept together; the saved rows do not retain speaker IDs, so the intervals do not adjust for speakers.",
     "The intervals for multiple SNR conditions are not adjusted for multiple comparisons.",
     "The intervals describe benchmark sampling variation, not model, device, or real-world uncertainty."
-  ]
+  ],
+  "normalization_version": "legacy-v1-unicode-nfkc-casefold-splits-internal-apostrophes"
 }

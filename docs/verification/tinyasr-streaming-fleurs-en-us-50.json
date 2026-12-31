@@ -525,5 +525,6 @@
   "platform": "Darwin arm64",
   "asr_model_sha256": "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3",
   "vad_model_sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
-  "adapter_source_sha256": "cb723cdf2e5fd9c9e92ceffeadf3fa3c10ad700a209921d93421665c0ed8c879"
+  "adapter_source_sha256": "cb723cdf2e5fd9c9e92ceffeadf3fa3c10ad700a209921d93421665c0ed8c879",
+  "normalization_version": "legacy-v1-unicode-nfkc-casefold-splits-internal-apostrophes"
 }

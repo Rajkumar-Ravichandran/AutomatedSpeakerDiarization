@@ -1,5 +1,7 @@
 # TinyASR FLEURS noise stress summary
 
+This saved summary uses legacy normalization v1. Its JSON records this version. Recompute the clean and noisy evaluations before comparing with the updated English v2 result.
+
 - Dataset: `google/fleurs` at `70bb2e84b976b7e960aa89f1c648e09c59f894dd`.
 - Locale and split: `en_us` / `validation`.
 - Method: paired percentile bootstrap; resample sentence IDs and keep repeated rows together.

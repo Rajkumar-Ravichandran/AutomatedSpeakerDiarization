@@ -2,6 +2,8 @@
 
 This report adds uncertainty intervals to the existing full FLEURS comparisons. It does not rerun either model.
 
+The saved comparisons use legacy normalization v1, which splits internal apostrophes into separate word tokens. The JSON records this version. Its English intervals are not directly comparable with the updated English v2 result.
+
 The bootstrap resamples sentence IDs. When a sentence prompt appears for multiple speakers, all rows for that prompt stay together. Both systems remain paired within every sampled row. Negative differences favor TinyASR.
 The saved comparison rows do not retain speaker IDs. These intervals cannot adjust for a speaker appearing under different sentence IDs, so read them as prompt-cluster uncertainty rather than speaker-level generalization.
 

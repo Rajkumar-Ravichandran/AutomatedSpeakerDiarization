@@ -95,5 +95,6 @@
     "These intervals describe prompt-cluster variation; they do not establish speaker-level performance or performance on spontaneous speech, noise, overlap, or other devices.",
     "The intervals quantify benchmark sampling uncertainty and do not include model-training or runtime uncertainty.",
     "The four locale intervals are descriptive and are not adjusted for multiple comparisons."
-  ]
+  ],
+  "normalization_version": "legacy-v1-unicode-nfkc-casefold-splits-internal-apostrophes"
 }
