@@ -72,6 +72,7 @@ def transcribe_audio(
     tinyasr_language_id_path=None,
     tinyasr_worker=None,
     tinyasr_threads=1,
+    tinyasr_context_phrases=(),
 ):
     """Transcribe audio with Whisper or the optional local TinyASR backend."""
     if backend == "tinyasr":
@@ -91,8 +92,11 @@ def transcribe_audio(
             worker=tinyasr_worker,
             beam_size=beam_size,
             threads=tinyasr_threads,
+            context_phrases=tinyasr_context_phrases,
         )
     elif backend == "whisper":
+        if tinyasr_context_phrases:
+            raise ValueError("TinyASR context phrases require backend='tinyasr'")
         from faster_whisper import WhisperModel
 
         print(f"Transcribing {audio_file} with Whisper {model_name} model...")
@@ -325,6 +329,7 @@ def run_pipeline(
     tinyasr_language_id_path=None,
     tinyasr_worker=None,
     tinyasr_threads=1,
+    tinyasr_context_phrases=(),
 ):
     """Run the complete speaker diarization and identification pipeline."""
     validate_cluster_count(n_clusters)
@@ -345,6 +350,7 @@ def run_pipeline(
         tinyasr_language_id_path=tinyasr_language_id_path,
         tinyasr_worker=tinyasr_worker,
         tinyasr_threads=tinyasr_threads,
+        tinyasr_context_phrases=tinyasr_context_phrases,
     )
 
     # Step 2: Compute segment embeddings
@@ -422,6 +428,10 @@ def main():
     parser.add_argument("--tinyasr-language-id-model", help="Optional TinyLID model path. Required with --language auto.")
     parser.add_argument("--tinyasr-worker", help="Path to a built tinyasr-worker executable.")
     parser.add_argument("--tinyasr-threads", type=int, default=1, help="TinyASR worker threads (1 to 32).")
+    parser.add_argument(
+        "--tinyasr-context-file",
+        help="Optional JSON array of up to 64 local vocabulary phrases for TinyASR.",
+    )
     args = parser.parse_args()
     audio_paths = [args.audio, *args.speaker_ref]
     missing = [path for path in audio_paths if not Path(path).is_file()]
@@ -431,6 +441,17 @@ def main():
         parser.error("--speakers must be at least 1")
     if args.backend == "tinyasr" and (not args.tinyasr_model or not args.tinyasr_vad):
         parser.error("TinyASR requires --tinyasr-model and --tinyasr-vad")
+    if args.backend != "tinyasr" and args.tinyasr_context_file:
+        parser.error("--tinyasr-context-file requires --backend tinyasr")
+
+    context_phrases = ()
+    if args.tinyasr_context_file:
+        try:
+            from tinyasr_backend import load_context_phrases
+
+            context_phrases = load_context_phrases(args.tinyasr_context_file)
+        except (OSError, TypeError, ValueError) as error:
+            parser.error(str(error))
 
     try:
         load_pipeline_dependencies()
@@ -461,6 +482,7 @@ def main():
         tinyasr_language_id_path=args.tinyasr_language_id_model,
         tinyasr_worker=args.tinyasr_worker,
         tinyasr_threads=args.tinyasr_threads,
+        tinyasr_context_phrases=context_phrases,
     )
     result.to_csv(args.output, index=False)
     print(f"Saved {segment_count} transcript segments to {args.output}")

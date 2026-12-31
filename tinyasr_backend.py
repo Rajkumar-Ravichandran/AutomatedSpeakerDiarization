@@ -8,8 +8,97 @@ import os
 import subprocess
 import tempfile
 import threading
+import unicodedata
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
+
+MAX_CONTEXT_PHRASES = 64
+MAX_CONTEXT_PHRASE_CHARS = 256
+MAX_CONTEXT_BYTES = 8 * 1024
+MAX_CONTEXT_JSON_BYTES = 16 * 1024
+MAX_CONTEXT_FILE_BYTES = 16 * 1024
+CONTEXT_PHRASES_ENV = "TINYASR_CONTEXT_PHRASES_JSON"
+
+
+def normalize_context_phrases(phrases: Sequence[str]) -> list[str]:
+    """Validate and de-duplicate local TinyASR vocabulary phrases."""
+    if isinstance(phrases, (str, bytes)) or not isinstance(phrases, Sequence):
+        raise TypeError("context phrases must be a sequence of strings")
+    if len(phrases) > MAX_CONTEXT_PHRASES:
+        raise ValueError(
+            f"context phrases must contain at most {MAX_CONTEXT_PHRASES} items"
+        )
+
+    normalized: list[str] = []
+    seen: set[str] = set()
+    total_bytes = 0
+    for index, phrase in enumerate(phrases):
+        if not isinstance(phrase, str):
+            raise TypeError(f"context phrase {index} must be a string")
+        value = phrase.strip()
+        if not value:
+            raise ValueError(f"context phrase {index} must not be empty")
+        if len(value) > MAX_CONTEXT_PHRASE_CHARS:
+            raise ValueError(
+                f"context phrase {index} must be at most {MAX_CONTEXT_PHRASE_CHARS} characters"
+            )
+        if any(unicodedata.category(character) == "Cc" for character in value):
+            raise ValueError(
+                f"context phrase {index} must not contain control characters"
+            )
+        try:
+            phrase_bytes = value.encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise ValueError(
+                f"context phrase {index} must contain valid Unicode text"
+            ) from error
+        key = value.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        total_bytes += len(phrase_bytes)
+        if total_bytes > MAX_CONTEXT_BYTES:
+            raise ValueError(
+                f"context phrases must use at most {MAX_CONTEXT_BYTES} UTF-8 bytes"
+            )
+        normalized.append(value)
+    encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    if len(encoded) > MAX_CONTEXT_JSON_BYTES:
+        raise ValueError(
+            f"encoded context phrases must use at most {MAX_CONTEXT_JSON_BYTES} UTF-8 bytes"
+        )
+    return normalized
+
+
+def load_context_phrases(path: str | Path) -> list[str]:
+    """Load a bounded JSON array of local TinyASR vocabulary phrases."""
+    source = Path(path).expanduser()
+    try:
+        size = source.stat().st_size
+        if size > MAX_CONTEXT_FILE_BYTES:
+            raise ValueError(
+                f"TinyASR context file exceeds the {MAX_CONTEXT_FILE_BYTES}-byte limit"
+            )
+        with source.open("rb") as context_file:
+            raw = context_file.read(MAX_CONTEXT_FILE_BYTES + 1)
+    except OSError as error:
+        raise ValueError(f"cannot read TinyASR context file: {source}") from error
+    if len(raw) > MAX_CONTEXT_FILE_BYTES:
+        raise ValueError(
+            f"TinyASR context file exceeds the {MAX_CONTEXT_FILE_BYTES}-byte limit"
+        )
+    try:
+        payload = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError(
+            "TinyASR context file must contain a JSON array of strings"
+        ) from error
+    if not isinstance(payload, list):
+        raise TypeError("TinyASR context file must contain a JSON array of strings")
+    return normalize_context_phrases(payload)
 
 
 def words_to_segments(
@@ -160,6 +249,7 @@ def transcribe_with_tinyasr(
     worker: str | Path | None = None,
     beam_size: int = 4,
     threads: int = 1,
+    context_phrases: Sequence[str] = (),
     timeout_seconds: float | None = 1800,
 ) -> list[dict[str, float | str]]:
     """Transcribe local audio with the pinned TinyASR worker and return timed segments."""
@@ -192,6 +282,7 @@ def transcribe_with_tinyasr(
         or timeout_seconds <= 0
     ):
         raise ValueError("timeout_seconds must be a finite positive number or None")
+    normalized_context = normalize_context_phrases(context_phrases)
 
     audio_path = Path(audio_file).expanduser().resolve()
     asr_path = Path(asr_model).expanduser().resolve()
@@ -227,6 +318,14 @@ def transcribe_with_tinyasr(
         str(threads),
         str(language_id_path) if language_id_path else "-",
     ]
+    process_env = os.environ.copy()
+    # Prevent an ambient value from changing a transcription when the caller
+    # did not request context phrases. The vocabulary never enters trace output.
+    process_env.pop(CONTEXT_PHRASES_ENV, None)
+    if normalized_context:
+        process_env[CONTEXT_PHRASES_ENV] = json.dumps(
+            normalized_context, ensure_ascii=False, separators=(",", ":")
+        )
     with (
         tempfile.TemporaryFile() as stdout_file,
         tempfile.TemporaryFile() as stderr_file,
@@ -236,6 +335,7 @@ def transcribe_with_tinyasr(
             stdin=subprocess.PIPE,
             stdout=stdout_file,
             stderr=stderr_file,
+            env=process_env,
         )
         assert process.stdin is not None
         stream_errors: list[Exception] = []
