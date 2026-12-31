@@ -143,6 +143,38 @@ class DiarizationMetricTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "positive duration"):
                 read_uem(path, uri="one")
 
+    def test_unassigned_unknown_speaker_cannot_receive_identity_credit(self):
+        report = score_diarization(
+            [SpeakerTurn(0, 1, "A"), SpeakerTurn(1, 2, "B")],
+            [SpeakerTurn(0, 2, "Unknown", assignable=False)],
+        )
+        self.assertEqual(report["speaker_mapping"], {})
+        self.assertEqual(report["speaker_confusion_seconds"], 2)
+        self.assertEqual(report["unassigned_hypothesis_speaker_seconds"], 2)
+        self.assertEqual(report["der"], 1)
+
+    def test_rttm_requires_channel_selection_for_multichannel_recording(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "multichannel.rttm"
+            path.write_text(
+                "SPEAKER one 1 0.0 1.0 <NA> <NA> speaker-a <NA> <NA>\n"
+                "SPEAKER one 2 0.0 1.0 <NA> <NA> speaker-b <NA> <NA>\n"
+            )
+            with self.assertRaisesRegex(ValueError, "multiple channels"):
+                read_rttm(path, uri="one")
+            self.assertEqual(
+                read_rttm(path, uri="one", channel="2"),
+                [SpeakerTurn(0, 1, "speaker-b")],
+            )
+
+    def test_uem_channel_selection_accepts_wildcard_regions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "regions.uem"
+            path.write_text("one * 0.0 4.0\none 1 1.0 2.0\none 2 2.0 3.0\n")
+            self.assertEqual(read_uem(path, uri="one", channel="2"), [(0.0, 4.0)])
+            with self.assertRaisesRegex(ValueError, "multiple channels"):
+                read_uem(path, uri="one")
+
     def test_invalid_turns_and_collar_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "reference must contain"):
             score_diarization([], [])
@@ -254,11 +286,15 @@ class DiarizationMetricTests(unittest.TestCase):
                     str(hypothesis),
                     "--output",
                     str(output),
+                    "--channel",
+                    "1",
                 ]
                 self.assertEqual(main(), 0)
             finally:
                 sys.argv = original
-            self.assertEqual(json.loads(output.read_text())["der"], 0)
+            report = json.loads(output.read_text())
+            self.assertEqual(report["der"], 0)
+            self.assertEqual(report["channel"], "1")
 
     def test_bundled_overlap_fixture_has_zero_der(self):
         root = Path(__file__).parents[1]
@@ -268,6 +304,8 @@ class DiarizationMetricTests(unittest.TestCase):
             ),
             read_pipeline_csv(root / "examples/diarization-hypothesis.csv"),
         )
+        report["recording_id"] = "synthetic-meeting"
+        report["channel"] = None
         expected = json.loads(
             (root / "examples/diarization-example-report.json").read_text(
                 encoding="utf-8"

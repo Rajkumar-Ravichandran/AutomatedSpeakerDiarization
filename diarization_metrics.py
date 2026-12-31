@@ -14,6 +14,7 @@ class SpeakerTurn(NamedTuple):
     start: float
     end: float
     speaker: str
+    assignable: bool = True
 
 
 def _turns(values: Iterable[SpeakerTurn], label: str) -> list[SpeakerTurn]:
@@ -34,8 +35,15 @@ def _turns(values: Iterable[SpeakerTurn], label: str) -> list[SpeakerTurn]:
             raise ValueError(f"{label} turn {index} must have finite positive duration")
         if not isinstance(value.speaker, str) or not value.speaker.strip():
             raise ValueError(f"{label} turn {index} needs a non-empty speaker label")
+        if not isinstance(value.assignable, bool):
+            raise TypeError(f"{label} turn {index} assignable flag must be boolean")
         result.append(
-            SpeakerTurn(float(value.start), float(value.end), value.speaker.strip())
+            SpeakerTurn(
+                float(value.start),
+                float(value.end),
+                value.speaker.strip(),
+                value.assignable,
+            )
         )
     return result
 
@@ -160,6 +168,15 @@ def score_diarization(
 
     reference_speakers = sorted({turn.speaker for turn in reference_turns})
     hypothesis_speakers = sorted({turn.speaker for turn in hypothesis_turns})
+    assignable_hypothesis_speakers = {
+        turn.speaker for turn in hypothesis_turns if turn.assignable
+    }
+    unassignable_hypothesis_speakers = {
+        turn.speaker for turn in hypothesis_turns if not turn.assignable
+    }
+    mappable_hypothesis_speakers = (
+        assignable_hypothesis_speakers - unassignable_hypothesis_speakers
+    )
     reference_index = {
         speaker: index for index, speaker in enumerate(reference_speakers)
     }
@@ -225,6 +242,11 @@ def score_diarization(
             continue
         scored_intervals.append((duration, active_reference, active_hypothesis))
         for hypothesis_speaker in active_hypothesis:
+            if (
+                hypothesis_speakers[hypothesis_speaker]
+                not in mappable_hypothesis_speakers
+            ):
+                continue
             for reference_speaker in active_reference:
                 overlaps[hypothesis_speaker][reference_speaker] += duration
 
@@ -233,12 +255,21 @@ def score_diarization(
         hypothesis_speakers[index]: reference_speakers[reference_index_value]
         for index, reference_index_value in enumerate(mapping_indices)
         if reference_index_value is not None
+        and hypothesis_speakers[index] in mappable_hypothesis_speakers
     }
     missed = false_alarm = confusion = reference_speaker_seconds = 0.0
+    unassigned_speaker_seconds = 0.0
     for duration, active_reference, active_hypothesis in scored_intervals:
         reference_count = len(active_reference)
         hypothesis_count = len(active_hypothesis)
         reference_speaker_seconds += reference_count * duration
+        unassigned_speaker_seconds += (
+            sum(
+                hypothesis_speakers[speaker] in unassignable_hypothesis_speakers
+                for speaker in active_hypothesis
+            )
+            * duration
+        )
         missed += max(0, reference_count - hypothesis_count) * duration
         false_alarm += max(0, hypothesis_count - reference_count) * duration
         active_reference_set = set(active_reference)
@@ -261,6 +292,7 @@ def score_diarization(
         "missed_speaker_seconds": missed,
         "false_alarm_speaker_seconds": false_alarm,
         "speaker_confusion_seconds": confusion,
+        "unassigned_hypothesis_speaker_seconds": unassigned_speaker_seconds,
         "reference_speaker_seconds": reference_speaker_seconds,
         "evaluated_wall_seconds": evaluated_wall_seconds,
         "reference_turns": len(reference_turns),
@@ -274,12 +306,15 @@ def score_diarization(
     }
 
 
-def read_rttm(path: str | Path, *, uri: str | None = None) -> list[SpeakerTurn]:
+def read_rttm(
+    path: str | Path, *, uri: str | None = None, channel: str | None = None
+) -> list[SpeakerTurn]:
     """Read SPEAKER records from a standard ten-field RTTM file."""
     turns = []
-    for line_number, line in enumerate(
-        Path(path).read_text(encoding="utf-8").splitlines(), 1
-    ):
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    uris = set()
+    channels = set()
+    for line_number, line in enumerate(lines, 1):
         fields = line.split()
         if not fields:
             continue
@@ -287,7 +322,11 @@ def read_rttm(path: str | Path, *, uri: str | None = None) -> list[SpeakerTurn]:
             continue
         if len(fields) != 10:
             raise ValueError(f"RTTM line {line_number} must have ten fields")
+        uris.add(fields[1])
         if uri is not None and fields[1] != uri:
+            continue
+        channels.add(fields[2])
+        if channel is not None and fields[2] != channel:
             continue
         try:
             start = float(fields[3])
@@ -297,16 +336,14 @@ def read_rttm(path: str | Path, *, uri: str | None = None) -> list[SpeakerTurn]:
                 f"RTTM line {line_number} has invalid time values"
             ) from error
         turns.append(SpeakerTurn(start, start + duration, fields[7]))
-    if uri is None:
-        uris = {
-            fields[1]
-            for line in Path(path).read_text(encoding="utf-8").splitlines()
-            if (fields := line.split()) and fields[0] == "SPEAKER" and len(fields) == 10
-        }
-        if len(uris) > 1:
-            raise ValueError(
-                "RTTM file contains multiple recording IDs; select one with --uri"
-            )
+    if uri is None and len(uris) > 1:
+        raise ValueError(
+            "RTTM file contains multiple recording IDs; select one with --uri"
+        )
+    if channel is None and len(channels) > 1:
+        raise ValueError(
+            "RTTM recording contains multiple channels; select one with --channel"
+        )
     if not turns:
         raise ValueError(
             "RTTM file contains no SPEAKER turns for the selected recording"
@@ -314,10 +351,13 @@ def read_rttm(path: str | Path, *, uri: str | None = None) -> list[SpeakerTurn]:
     return _turns(turns, "reference")
 
 
-def read_uem(path: str | Path, *, uri: str | None = None) -> list[tuple[float, float]]:
+def read_uem(
+    path: str | Path, *, uri: str | None = None, channel: str | None = None
+) -> list[tuple[float, float]]:
     """Read four-field UEM regions: recording ID, channel, start, end."""
     regions = []
     uris = set()
+    channels = set()
     for line_number, line in enumerate(
         Path(path).read_text(encoding="utf-8").splitlines(), 1
     ):
@@ -330,6 +370,10 @@ def read_uem(path: str | Path, *, uri: str | None = None) -> list[tuple[float, f
         uris.add(recording_id)
         if uri is not None and recording_id != uri:
             continue
+        uem_channel = fields[1]
+        channels.add(uem_channel)
+        if channel is not None and uem_channel not in {"*", channel}:
+            continue
         try:
             start, end = float(fields[2]), float(fields[3])
         except ValueError as error:
@@ -340,6 +384,11 @@ def read_uem(path: str | Path, *, uri: str | None = None) -> list[tuple[float, f
     if uri is None and len(uris) > 1:
         raise ValueError(
             "UEM file contains multiple recording IDs; select one with --uri"
+        )
+    specific_channels = channels - {"*"}
+    if channel is None and len(specific_channels) > 1:
+        raise ValueError(
+            "UEM recording contains multiple channels; select one with --channel"
         )
     if not regions:
         raise ValueError("UEM file contains no regions for the selected recording")
@@ -372,5 +421,6 @@ def read_pipeline_csv(path: str | Path) -> list[SpeakerTurn]:
                 "none",
             }:
                 speaker = f"cluster:{cluster}"
-            turns.append(SpeakerTurn(start, end, speaker))
+            assignable = speaker.casefold() not in {"", "unknown"}
+            turns.append(SpeakerTurn(start, end, speaker or "Unknown", assignable))
     return _turns(turns, "hypothesis")

@@ -1,4 +1,5 @@
 {
+  "channel": null,
   "collar_seconds": 0.0,
   "der": 0.0,
   "der_percent": 0.0,
@@ -9,6 +10,7 @@
   "metric": "diarization_error_rate",
   "missed_speaker_seconds": 0.0,
   "overlap_scored": true,
+  "recording_id": "synthetic-meeting",
   "reference_speaker_seconds": 5.0,
   "reference_speakers": 2,
   "reference_turns": 2,
@@ -17,5 +19,6 @@
   "speaker_mapping": {
     "cluster:0": "reference-a",
     "cluster:1": "reference-b"
-  }
+  },
+  "unassigned_hypothesis_speaker_seconds": 0.0
 }

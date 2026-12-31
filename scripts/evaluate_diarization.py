@@ -28,6 +28,9 @@ def main() -> int:
         "--uri", help="RTTM recording ID when the file has multiple recordings."
     )
     parser.add_argument(
+        "--channel", help="RTTM/UEM channel when the recording has multiple channels."
+    )
+    parser.add_argument(
         "--collar-seconds",
         type=float,
         default=0.0,
@@ -43,11 +46,17 @@ def main() -> int:
 
     try:
         report = score_diarization(
-            read_rttm(args.reference, uri=args.uri),
+            read_rttm(args.reference, uri=args.uri, channel=args.channel),
             read_pipeline_csv(args.hypothesis),
             collar_seconds=args.collar_seconds,
-            scoring_regions=read_uem(args.uem, uri=args.uri) if args.uem else None,
+            scoring_regions=(
+                read_uem(args.uem, uri=args.uri, channel=args.channel)
+                if args.uem
+                else None
+            ),
         )
+        report["recording_id"] = args.uri
+        report["channel"] = args.channel
     except (OSError, UnicodeError, ValueError) as error:
         parser.error(str(error))
     rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
