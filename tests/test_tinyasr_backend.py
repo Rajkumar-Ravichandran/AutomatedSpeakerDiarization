@@ -1,15 +1,20 @@
+import json
 import os
 import subprocess
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
 
 from tinyasr_backend import (
+    CONTEXT_PHRASES_ENV,
     _iter_audio_chunks,
+    load_context_phrases,
+    normalize_context_phrases,
     transcribe_with_tinyasr,
     words_to_segments,
 )
@@ -118,6 +123,102 @@ class TinyAsrWorkerTests(unittest.TestCase):
         audio = folder / name
         sf.write(audio, samples, sample_rate, subtype="FLOAT")
         return audio
+
+    def test_context_phrases_are_normalized_and_bounded(self):
+        self.assertEqual(
+            normalize_context_phrases(
+                ["  OpenTelemetry ", "opentelemetry", "Kubernetes"]
+            ),
+            ["OpenTelemetry", "Kubernetes"],
+        )
+        for phrases in (
+            "one phrase",
+            [""],
+            ["x" * 257],
+            ["line\nbreak"],
+            ["line\u0085break"],
+            ["\ud800"],
+            ["x"] * 65,
+            ["é"] * 4097,
+            [None],
+        ):
+            with (
+                self.subTest(phrases=phrases),
+                self.assertRaises((TypeError, ValueError)),
+            ):
+                normalize_context_phrases(phrases)
+
+    def test_context_file_requires_a_bounded_json_string_array(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            context = folder / "context.json"
+            context.write_text('["Northstar DB", "Kubernetes"]', encoding="utf-8")
+            self.assertEqual(
+                load_context_phrases(context), ["Northstar DB", "Kubernetes"]
+            )
+            context.write_text('{"term": "value"}', encoding="utf-8")
+            with self.assertRaisesRegex(TypeError, "JSON array"):
+                load_context_phrases(context)
+            context.write_bytes(b" " * (16 * 1024 + 1))
+            with self.assertRaisesRegex(ValueError, "16384-byte limit"):
+                load_context_phrases(context)
+
+    def test_context_phrases_reach_only_the_local_worker_environment(self):
+        with self._temporary_directory() as temporary:
+            folder = Path(temporary)
+            audio = self._write_audio(
+                folder, "input.wav", np.array([0.25], dtype=np.float32)
+            )
+            model, vad = folder / "model.tzf", folder / "vad.onnx"
+            model.touch()
+            vad.touch()
+            captured = folder / "context.json"
+            worker = self._write_worker(
+                folder,
+                "import json, os\n"
+                f"open({str(captured)!r}, 'w', encoding='utf-8').write(os.environ.get({CONTEXT_PHRASES_ENV!r}, 'missing'))\n"
+                "print(json.dumps({'words': []}))\n",
+            )
+
+            transcribe_with_tinyasr(
+                audio,
+                language="en",
+                asr_model=model,
+                vad_model=vad,
+                worker=worker,
+                context_phrases=["Causal Forest", "PostgreSQL"],
+            )
+            self.assertEqual(
+                json.loads(captured.read_text(encoding="utf-8")),
+                ["Causal Forest", "PostgreSQL"],
+            )
+
+    def test_ambient_context_environment_is_removed_when_no_phrases_are_given(self):
+        with self._temporary_directory() as temporary:
+            folder = Path(temporary)
+            audio = self._write_audio(
+                folder, "input.wav", np.array([0.25], dtype=np.float32)
+            )
+            model, vad = folder / "model.tzf", folder / "vad.onnx"
+            model.touch()
+            vad.touch()
+            captured = folder / "context.txt"
+            worker = self._write_worker(
+                folder,
+                "import json, os\n"
+                f"open({str(captured)!r}, 'w', encoding='utf-8').write(json.dumps(os.environ.get({CONTEXT_PHRASES_ENV!r})))\n"
+                "print(json.dumps({'words': []}))\n",
+            )
+
+            with patch.dict(os.environ, {CONTEXT_PHRASES_ENV: '["ambient"]'}):
+                transcribe_with_tinyasr(
+                    audio,
+                    language="en",
+                    asr_model=model,
+                    vad_model=vad,
+                    worker=worker,
+                )
+            self.assertEqual(captured.read_text(encoding="utf-8"), "null")
 
     def test_sends_resampled_float_audio_and_reads_worker_segments(self):
         with self._temporary_directory() as temporary:

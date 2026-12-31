@@ -220,6 +220,18 @@ python3 speaker_identification.py \
   --output meeting-diarization.csv
 ```
 
+### Optional local vocabulary hints
+
+TinyASR can bias recognition toward up to 64 names or technical phrases that are likely to occur in a recording. Create the ignored local file `tinyasr-context.local.json` as a JSON array of strings:
+
+```json
+["Ada Lovelace", "OpenTelemetry", "PostgreSQL"]
+```
+
+Then add `--tinyasr-context-file tinyasr-context.local.json` to the command above. The file is read on this device and passed only to the local TinyASR worker. The phrases are not added to the transcript report. The file must be no larger than 16 KiB; each phrase must be no longer than 256 characters, and the total phrase text must be no larger than 8 KiB. Context phrases can also increase false insertions when they do not match the audio. They are optional recognition hints, not verified facts. Check the resulting transcript against the recording.
+
+The one-utterance local smoke check is in [`docs/verification/tinyasr-context-biasing-smoke.md`](docs/verification/tinyasr-context-biasing-smoke.md). It uses macOS text-to-speech. Its result is a wiring check, not a real-speech accuracy benchmark.
+
 This command groups the recording into three anonymous speaker clusters. Add one `--speaker-ref path/to/name.wav` option per known speaker to compare clusters with reference voices. The reference filename becomes the speaker label. The CSV contains segment times, text, cluster IDs, and speaker labels. The pipeline downloads its separate SpeechBrain speaker-embedding model the first time it runs.
 
 Run `python3 speaker_identification.py --help` to view CLI options without installing or loading the model stack.

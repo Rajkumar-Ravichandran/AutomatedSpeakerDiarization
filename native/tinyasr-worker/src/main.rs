@@ -1,8 +1,50 @@
+use std::env::VarError;
 use std::error::Error;
 use std::io::{self, Read};
 use std::path::PathBuf;
 
 use tinyasr::{Models, Transcription, Word};
+
+const CONTEXT_PHRASES_ENV: &str = "TINYASR_CONTEXT_PHRASES_JSON";
+const MAX_CONTEXT_PHRASES: usize = 64;
+const MAX_CONTEXT_PHRASE_CHARS: usize = 256;
+const MAX_CONTEXT_TEXT_BYTES: usize = 8 * 1024;
+const MAX_CONTEXT_JSON_BYTES: usize = 16 * 1024;
+
+fn read_context_phrases() -> Result<Vec<String>, Box<dyn Error>> {
+    let encoded = match std::env::var(CONTEXT_PHRASES_ENV) {
+        Ok(value) => value,
+        Err(VarError::NotPresent) => return Ok(Vec::new()),
+        Err(VarError::NotUnicode(_)) => {
+            return Err("TinyASR context phrases must be valid UTF-8".into());
+        }
+    };
+    if encoded.len() > MAX_CONTEXT_JSON_BYTES {
+        return Err("TinyASR context phrases exceed the 16 KiB encoded limit".into());
+    }
+    let phrases: Vec<String> = serde_json::from_str(&encoded)
+        .map_err(|_| "TinyASR context phrases must be a JSON array of strings")?;
+    if phrases.len() > MAX_CONTEXT_PHRASES {
+        return Err("TinyASR context phrases exceed the 64 phrase limit".into());
+    }
+    let mut total_text_bytes = 0_usize;
+    for phrase in &phrases {
+        if phrase.trim().is_empty()
+            || phrase.chars().count() > MAX_CONTEXT_PHRASE_CHARS
+            || phrase.chars().any(char::is_control)
+        {
+            return Err(
+                "TinyASR context phrases must be non-empty, at most 256 characters, and contain no control characters"
+                    .into(),
+            );
+        }
+        total_text_bytes = total_text_bytes.saturating_add(phrase.len());
+        if total_text_bytes > MAX_CONTEXT_TEXT_BYTES {
+            return Err("TinyASR context phrase text exceeds the 8 KiB limit".into());
+        }
+    }
+    Ok(phrases)
+}
 
 fn drain_ready(transcription: &mut Transcription<'_>, words: &mut Vec<Word>) {
     words.extend(transcription.by_ref().flatten());
@@ -79,8 +121,10 @@ fn run() -> Result<(), Box<dyn Error>> {
             return Err("audio input ended with an incomplete float32 sample".into());
         }
         let prefix: Vec<f32> = prefix_bytes
-            .chunks_exact(4)
-            .map(|sample| f32::from_le_bytes(sample.try_into().expect("four-byte sample")))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|sample| f32::from_le_bytes(*sample))
             .collect();
         if prefix
             .iter()
@@ -106,6 +150,11 @@ fn run() -> Result<(), Box<dyn Error>> {
     };
     let mut transcription = Transcription::new(&models, &selected_language, beam)
         .map_err(|error| format!("cannot start TinyASR for {selected_language}: {error}"))?;
+    let context_phrases = read_context_phrases()?;
+    if !context_phrases.is_empty() {
+        let phrases: Vec<&str> = context_phrases.iter().map(String::as_str).collect();
+        transcription.set_context_phrases(&phrases, 0.0);
+    }
     if let Some(prefix) = detection_prefix {
         for chunk in prefix.chunks(16_000) {
             transcription.push(chunk);
@@ -120,8 +169,10 @@ fn run() -> Result<(), Box<dyn Error>> {
         pending.extend_from_slice(&bytes[..count]);
         let complete = pending.len() / 4 * 4;
         let chunk: Vec<f32> = pending[..complete]
-            .chunks_exact(4)
-            .map(|sample| f32::from_le_bytes(sample.try_into().expect("four-byte sample")))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|sample| f32::from_le_bytes(*sample))
             .collect();
         if chunk
             .iter()

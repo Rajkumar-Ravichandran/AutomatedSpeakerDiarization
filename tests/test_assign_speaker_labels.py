@@ -93,6 +93,8 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             audio = Path(directory) / "meeting.wav"
             output = Path(directory) / "meeting.csv"
+            context = Path(directory) / "context.json"
+            context.write_text('["Ada Lovelace", "OpenTelemetry"]', encoding="utf-8")
             audio.touch()
             frame = Mock()
             model_loader = Mock()
@@ -110,6 +112,7 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
                         "--backend", "tinyasr",
                         "--tinyasr-model", "model.tzf",
                         "--tinyasr-vad", "vad.onnx",
+                        "--tinyasr-context-file", str(context),
                         "--output", str(output),
                     ],
                 ),
@@ -122,6 +125,10 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["transcription_backend"], "tinyasr")
         self.assertEqual(run.call_args.kwargs["tinyasr_model_path"], "model.tzf")
         self.assertEqual(run.call_args.kwargs["tinyasr_vad_path"], "vad.onnx")
+        self.assertEqual(
+            run.call_args.kwargs["tinyasr_context_phrases"],
+            ["Ada Lovelace", "OpenTelemetry"],
+        )
         frame.to_csv.assert_called_once_with(str(output), index=False)
 
     def test_segment_embedding_uses_the_existing_resampled_waveform_crop(self):
@@ -231,10 +238,19 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
                         "worker": "worker",
                         "beam_size": 4,
                         "threads": 4,
+                        "context_phrases": (),
                     },
                 )
             ],
         )
+
+    def test_tinyasr_context_phrases_are_rejected_for_whisper(self):
+        with self.assertRaisesRegex(ValueError, "require backend='tinyasr'"):
+            self.pipeline.transcribe_audio(
+                "meeting.wav",
+                backend="whisper",
+                tinyasr_context_phrases=["OpenTelemetry"],
+            )
 
     def test_known_speaker_loader_rejects_duplicate_labels_before_audio_loading(self):
         with self.assertRaisesRegex(ValueError, "duplicate labels: 'alice'"):

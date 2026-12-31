@@ -8,6 +8,7 @@ venv/
 # Downloaded model weights and local audio samples
 pretrained_models/
 tinyasr-models/
+tinyasr-context.local.json
 native/tinyasr-worker/target/
 .toolchain/
 .cargo-home/
