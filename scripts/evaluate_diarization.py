@@ -55,8 +55,8 @@ def main() -> int:
                 else None
             ),
         )
-        report["recording_id"] = args.uri
-        report["channel"] = args.channel
+        report["recording_id_filter"] = args.uri
+        report["channel_filter"] = args.channel
     except (OSError, UnicodeError, ValueError) as error:
         parser.error(str(error))
     rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"

@@ -8,7 +8,7 @@ This file records notable project changes by implementation date.
 - Used anonymous cluster IDs from pipeline output when named speaker IDs are unavailable.
 - Added a synthetic overlap example and saved report that run without audio or model downloads.
 - Added optional UEM region filtering so DER excludes recording time without reference coverage.
-- Prevented unassigned speaker rows from earning identity matches and added explicit multi-channel selection for RTTM and UEM inputs.
+- Prevented unassigned speaker rows from earning identity matches, preserved their overlapping activity, and added explicit multi-channel selection for RTTM and UEM inputs.
 
 ## 2026-12-30
 

@@ -422,5 +422,7 @@ def read_pipeline_csv(path: str | Path) -> list[SpeakerTurn]:
             }:
                 speaker = f"cluster:{cluster}"
             assignable = speaker.casefold() not in {"", "unknown"}
-            turns.append(SpeakerTurn(start, end, speaker or "Unknown", assignable))
+            if not assignable:
+                speaker = f"unassigned-row:{line_number}"
+            turns.append(SpeakerTurn(start, end, speaker, assignable))
     return _turns(turns, "hypothesis")

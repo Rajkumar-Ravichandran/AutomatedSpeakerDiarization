@@ -243,6 +243,24 @@ class DiarizationMetricTests(unittest.TestCase):
                 ],
             )
 
+    def test_overlapping_unassigned_rows_remain_separate_activity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "unassigned.csv"
+            path.write_text(
+                "Start_Seconds,End_Seconds,Cluster,Speaker_ID\n"
+                "0,2,,Unknown\n"
+                "1,2,,Unknown\n"
+            )
+            hypothesis = read_pipeline_csv(path)
+            self.assertEqual(len({turn.speaker for turn in hypothesis}), 2)
+            report = score_diarization(
+                [SpeakerTurn(0, 2, "A"), SpeakerTurn(1, 2, "B")], hypothesis
+            )
+            self.assertEqual(report["missed_speaker_seconds"], 0)
+            self.assertEqual(report["speaker_confusion_seconds"], 3)
+            self.assertEqual(report["unassigned_hypothesis_speaker_seconds"], 3)
+            self.assertEqual(report["der"], 1)
+
     def test_overlap_can_have_one_correct_mapping_and_one_confusion(self):
         reference = [
             SpeakerTurn(0, 4, "A"),
@@ -294,7 +312,7 @@ class DiarizationMetricTests(unittest.TestCase):
                 sys.argv = original
             report = json.loads(output.read_text())
             self.assertEqual(report["der"], 0)
-            self.assertEqual(report["channel"], "1")
+            self.assertEqual(report["channel_filter"], "1")
 
     def test_bundled_overlap_fixture_has_zero_der(self):
         root = Path(__file__).parents[1]
@@ -304,8 +322,8 @@ class DiarizationMetricTests(unittest.TestCase):
             ),
             read_pipeline_csv(root / "examples/diarization-hypothesis.csv"),
         )
-        report["recording_id"] = "synthetic-meeting"
-        report["channel"] = None
+        report["recording_id_filter"] = "synthetic-meeting"
+        report["channel_filter"] = None
         expected = json.loads(
             (root / "examples/diarization-example-report.json").read_text(
                 encoding="utf-8"

@@ -105,7 +105,7 @@ python3 -m scripts.evaluate_diarization \
   --output meeting-der.json
 ```
 
-Use `--uri` when the RTTM or UEM file has more than one recording ID. Use `--channel` when the selected recording has multiple channels. RTTM channels are scored separately. UEM channel `*` applies to every selected channel. The optional four-field UEM file limits scoring to its annotated time regions. Overlapping or adjacent regions are combined. The default collar is zero. A collar value is the total excluded time centered on each reference turn boundary; overlapping collars are combined. The JSON report includes DER, component durations, unassigned-speaker time, reference speaker-time, the selected speaker mapping, collar size, scored regions, and selected recording/channel.
+Use `--uri` when the RTTM or UEM file has more than one recording ID. Use `--channel` when the selected recording has multiple channels. RTTM channels are scored separately. UEM channel `*` applies to every selected channel. The optional four-field UEM file limits scoring to its annotated time regions. Overlapping or adjacent regions are combined. The default collar is zero. A collar value is the total excluded time centered on each reference turn boundary; overlapping collars are combined. The JSON report includes DER, component durations, unassigned-speaker time, reference speaker-time, the speaker mapping, collar size, scored regions, and the requested recording and channel filters. A null filter means no explicit filter was requested.
 
 Run the bundled synthetic overlap example without audio or model downloads:
 
@@ -118,7 +118,7 @@ python3 -m scripts.evaluate_diarization \
 
 The checked output is [`examples/diarization-example-report.json`](examples/diarization-example-report.json). It has zero DER because the two anonymous clusters match the two reference speakers, including one second of overlapping speech. The example checks the scorer; it is not a model-performance result.
 
-When the pipeline has no named speaker references, its CSV uses `Unknown` for `Speaker_ID` and retains anonymous cluster IDs in `Cluster`. The scorer uses those cluster IDs. Rows without a cluster have unassigned speaker identity and cannot receive identity credit; their duration is reported separately and contributes speaker confusion when reference speech is active. The current pipeline emits one label per transcript segment and cannot represent simultaneous hypothesis speakers. Reference overlap is still scored and can add missed speaker-time. This score measures diarization labels and speech intervals; it does not measure transcript accuracy.
+When the pipeline has no named speaker references, its CSV uses `Unknown` for `Speaker_ID` and retains anonymous cluster IDs in `Cluster`. The scorer uses those cluster IDs. Rows without a cluster have unassigned speaker identity and cannot receive identity credit. Each such row counts as a separate active hypothesis speaker, and its duration is reported separately. This preserves simultaneous activity without claiming that separate rows belong to the same person. The current pipeline emits one label per transcript segment and cannot represent simultaneous hypothesis speakers. Reference overlap is still scored and can add missed speaker-time. This score measures diarization labels and speech intervals; it does not measure transcript accuracy.
 
 ## Local TinyASR transcription
 
