@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2026-12-31
 
+- Added per-recording TinyASR latency and real-time factor to new FLEURS reports, including median and nearest-rank p95 call time. A 50-recording run and machine-readable result are saved. The latency measure includes worker startup and model load.
 - WER and CER normalization now removes internal apostrophes without splitting the word. Re-ran the full English test and validation splits with the updated scoring rule. Other saved reports retain the earlier rule and now carry a version label.
 - Added deterministic additive-noise stress evaluation for pinned FLEURS splits, with per-row seeds, achieved SNR, aggregate WER/CER, and paired sentence-cluster bootstrap intervals.
 - Added optional TinyASR hotword phrases through a bounded local JSON file. The vocabulary stays out of reports and is ignored by Git. A one-utterance synthetic check reduced WER from 12/26 to 9/26; the report states its limits.

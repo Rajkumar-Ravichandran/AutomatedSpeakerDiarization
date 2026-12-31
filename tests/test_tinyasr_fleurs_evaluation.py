@@ -20,6 +20,7 @@ from scripts.evaluate_tinyasr_fleurs import (
     get_parser,
     normalize,
     score_text,
+    summarize_latency,
     validate_noise_conditions,
     write_noisy_audio,
 )
@@ -103,6 +104,24 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
         metrics = format_metrics(total)
         self.assertEqual(metrics["wer"], 0.5)
         self.assertEqual(metrics["cer"], 0.5)
+
+    def test_latency_summary_uses_median_and_nearest_rank_p95(self) -> None:
+        self.assertEqual(
+            summarize_latency([0.4, 0.1, 0.2, 0.3]),
+            {"median_seconds": 0.25, "p95_nearest_rank_seconds": 0.4},
+        )
+        self.assertEqual(
+            summarize_latency([]),
+            {"median_seconds": None, "p95_nearest_rank_seconds": None},
+        )
+
+    def test_latency_summary_rejects_invalid_values(self) -> None:
+        for values in ([float("nan")], [float("inf")], [-0.1], [True]):
+            with (
+                self.subTest(values=values),
+                self.assertRaises((TypeError, ValueError)),
+            ):
+                summarize_latency(values)
 
     def test_sample_indices_cover_endpoints_and_have_no_duplicates(self) -> None:
         indices = _sample_indices(50)
