@@ -18,6 +18,7 @@ from scripts.evaluate_tinyasr_fleurs import (
     edit_distance,
     format_metrics,
     get_parser,
+    get_tinyasr_source_revision,
     normalize,
     score_text,
     summarize_latency,
@@ -27,6 +28,25 @@ from scripts.evaluate_tinyasr_fleurs import (
 
 
 class TinyAsrFleursEvaluationTests(unittest.TestCase):
+    def test_source_revision_comes_from_the_worker_manifest(self) -> None:
+        revision = get_tinyasr_source_revision()
+        self.assertEqual(len(revision), 40)
+        self.assertEqual(revision, "82df8aaa266baacd80f54f80459028dd24e55b31")
+
+    def test_custom_worker_source_revision_requires_a_full_commit_id(self) -> None:
+        revision = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+        self.assertEqual(get_tinyasr_source_revision(revision), revision)
+        with self.assertRaisesRegex(ValueError, "custom worker requires"):
+            get_tinyasr_source_revision(custom_worker=True)
+        self.assertEqual(
+            get_tinyasr_source_revision(revision, custom_worker=True), revision
+        )
+        for invalid in ("c2e03f", "g" * 40, ""):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(
+                ValueError, "full 40-character"
+            ):
+                get_tinyasr_source_revision(invalid)
+
     def test_normalize(self) -> None:
         cases = [
             ("The café—OPEN!", "the café open"),

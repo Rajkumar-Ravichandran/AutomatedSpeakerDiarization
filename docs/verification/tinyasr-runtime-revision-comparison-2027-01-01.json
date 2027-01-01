@@ -1,0 +1,50 @@
+{
+  "dataset": "google/fleurs",
+  "dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+  "datasets_version": "4.8.5",
+  "config": "en_us",
+  "split": "test",
+  "recordings": 50,
+  "sentence_clusters": 48,
+  "normalization_version": "unicode-nfkc-casefold-internal-apostrophe-v2",
+  "tinyasr_language": "en",
+  "beam_size": 5,
+  "threads": 4,
+  "python_version": "3.13.18",
+  "platform": "Darwin arm64",
+  "asr_model_sha256": "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3",
+  "vad_model_sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+  "baseline_source_revision": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
+  "candidate_source_revision": "82df8aaa266baacd80f54f80459028dd24e55b31",
+  "baseline_wer": 0.0912106135986733,
+  "candidate_wer": 0.07462686567164178,
+  "candidate_minus_baseline_wer_percentage_points": -1.6583747927031518,
+  "wer_difference_ci_95_percentage_points": [
+    -4.205234318881594,
+    -0.17602555894809438
+  ],
+  "baseline_cer": 0.04954553555515951,
+  "candidate_cer": 0.03493138477989663,
+  "candidate_minus_baseline_cer_percentage_points": -1.4614150775262882,
+  "cer_difference_ci_95_percentage_points": [
+    -4.299637623119463,
+    0.08535372724451981
+  ],
+  "recordings_word_errors_lower": 7,
+  "recordings_word_errors_higher": 1,
+  "recordings_word_errors_equal": 42,
+  "recordings_character_errors_lower": 8,
+  "recordings_character_errors_higher": 3,
+  "recordings_character_errors_equal": 39,
+  "baseline_inference_seconds": 11.56,
+  "candidate_inference_seconds": 11.859,
+  "bootstrap_replicates": 10000,
+  "seed": 20270101,
+  "interval_method": "paired percentile bootstrap; resample FLEURS sentence IDs and keep all matched recordings for each sampled ID together",
+  "limits": [
+    "The sample contains read speech from one locale and one test split.",
+    "Sentence IDs are the resampling clusters. The source reports do not retain speaker IDs, so intervals do not adjust for a speaker appearing under different sentence IDs.",
+    "Timing fields describe one run per report and do not establish a speed difference.",
+    "The result does not establish performance on spontaneous speech, noise, overlap, or other devices."
+  ]
+}

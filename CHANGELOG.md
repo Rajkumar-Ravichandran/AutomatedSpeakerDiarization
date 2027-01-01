@@ -2,6 +2,10 @@
 
 This file records notable project changes by implementation date.
 
+## 2027-01-01
+
+- Upgrade the TinyASR worker to the current pinned upstream runtime for fixes to chunk boundaries, sentence cuts, and beam-search text loss. Keep model assets on their separately pinned revision. Add source-revision provenance and a paired sentence-cluster bootstrap for runtime reports. On the matched 50-recording sample, WER fell by 1.66 percentage points (95% interval: -4.21 to -0.18); CER fell by 1.46 points, with an interval that includes zero.
+
 ## 2026-12-31
 
 - Added time-localized missed-speech, false-alarm, and speaker-confusion intervals to each diarization score. Reports include active reference speakers and mapped hypothesis speakers so users can locate and review errors.

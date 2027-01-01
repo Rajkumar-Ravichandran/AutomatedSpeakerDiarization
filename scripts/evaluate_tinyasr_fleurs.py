@@ -7,10 +7,13 @@ import hashlib
 import io
 import json
 import math
+import os
 import platform
+import re
 import statistics
 import tempfile
 import time
+import tomllib
 import unicodedata
 from collections.abc import Sequence
 from pathlib import Path
@@ -185,6 +188,30 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def get_tinyasr_source_revision(
+    override: str | None = None, *, custom_worker: bool = False
+) -> str:
+    """Return the pinned TinyASR source commit, or validate a custom worker pin."""
+    revision = override
+    if custom_worker and revision is None:
+        raise ValueError("a custom worker requires --tinyasr-source-revision")
+    if revision is None:
+        manifest_path = (
+            Path(__file__).resolve().parent.parent
+            / "native"
+            / "tinyasr-worker"
+            / "Cargo.toml"
+        )
+        manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+        dependency = manifest.get("dependencies", {}).get("tinyasr", {})
+        if not isinstance(dependency, dict):
+            raise ValueError("TinyASR dependency must pin a Git revision in Cargo.toml")
+        revision = dependency.get("rev")
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("TinyASR source revision must be a full 40-character commit ID")
+    return revision
+
+
 def score_text(reference: str, hypothesis: str) -> dict[str, int]:
     reference_words = reference.split()
     hypothesis_words = hypothesis.split()
@@ -273,6 +300,10 @@ def get_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--worker", type=Path)
     parser.add_argument(
+        "--tinyasr-source-revision",
+        help="full source commit for a custom worker; defaults to the pinned Cargo.toml revision",
+    )
+    parser.add_argument(
         "--compare-whisper",
         action="store_true",
         help="also score the pinned Faster Whisper base model on the same recordings",
@@ -310,6 +341,10 @@ def _sample_indices(
 
 
 def evaluate(args: argparse.Namespace) -> dict[str, Any]:
+    tinyasr_source_revision = get_tinyasr_source_revision(
+        args.tinyasr_source_revision,
+        custom_worker=args.worker is not None or os.environ.get("TINYASR_WORKER") is not None,
+    )
     try:
         import datasets
         from datasets import Audio, load_dataset
@@ -539,6 +574,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "sample_method": "evenly spaced ordinals from the pinned split, including both endpoints",
         "sample_count": len(examples),
         "normalization_version": NORMALIZATION_VERSION,
+        "tinyasr_source_revision": tinyasr_source_revision,
         "examples": examples,
         **format_metrics(tinyasr_totals),
         "elapsed_seconds": round(elapsed, 3),
