@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +31,35 @@ MATCH_KEYS = (
     "asr_model_sha256",
     "vad_model_sha256",
 )
+
+
+def _output_paths(output: Path, markdown_output: Path) -> tuple[Path, Path]:
+    paths = (output.expanduser(), markdown_output.expanduser())
+    if any(path.is_symlink() for path in paths):
+        raise ValueError("output paths must not be symlinks")
+    resolved = tuple(path.resolve(strict=False) for path in paths)
+    if resolved[0] == resolved[1]:
+        raise ValueError("JSON and Markdown output paths must be different files")
+    return resolved
+
+
+def _write_text_atomically(path: Path, contents: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(contents)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_name, path)
+    except BaseException:
+        try:
+            os.unlink(temporary_name)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def _interval(values: np.ndarray) -> list[float]:
@@ -97,13 +128,18 @@ def compare_reports(
             )
             if reference_words < 1 or reference_characters < 1:
                 raise ValueError("reference totals must be positive")
-            if _count(new_score["reference_words"], "reference_words") != reference_words:
+            if (
+                _count(new_score["reference_words"], "reference_words")
+                != reference_words
+            ):
                 raise ValueError("matched rows must use the same reference word totals")
             if (
                 _count(new_score["reference_characters"], "reference_characters")
                 != reference_characters
             ):
-                raise ValueError("matched rows must use the same reference character totals")
+                raise ValueError(
+                    "matched rows must use the same reference character totals"
+                )
             old_word_errors = _count(old_score["word_errors"], "word_errors")
             new_word_errors = _count(new_score["word_errors"], "word_errors")
             old_char_errors = _count(old_score["character_errors"], "character_errors")
@@ -113,8 +149,14 @@ def compare_reports(
 
         grouped.setdefault(sentence_id, np.zeros(6, dtype=np.int64))
         grouped[sentence_id] += np.asarray(
-            [old_word_errors, new_word_errors, reference_words,
-             old_char_errors, new_char_errors, reference_characters],
+            [
+                old_word_errors,
+                new_word_errors,
+                reference_words,
+                old_char_errors,
+                new_char_errors,
+                reference_characters,
+            ],
             dtype=np.int64,
         )
         word_improved += new_word_errors < old_word_errors
@@ -198,11 +240,15 @@ def compare_reports(
         "baseline_wer": float(totals[0] / totals[2]),
         "candidate_wer": float(totals[1] / totals[2]),
         "candidate_minus_baseline_wer_percentage_points": float(point_deltas[0] * 100),
-        "wer_difference_ci_95_percentage_points": [value * 100 for value in _interval(wer_deltas)],
+        "wer_difference_ci_95_percentage_points": [
+            value * 100 for value in _interval(wer_deltas)
+        ],
         "baseline_cer": float(totals[3] / totals[5]),
         "candidate_cer": float(totals[4] / totals[5]),
         "candidate_minus_baseline_cer_percentage_points": float(point_deltas[1] * 100),
-        "cer_difference_ci_95_percentage_points": [value * 100 for value in _interval(cer_deltas)],
+        "cer_difference_ci_95_percentage_points": [
+            value * 100 for value in _interval(cer_deltas)
+        ],
         "recordings_word_errors_lower": word_improved,
         "recordings_word_errors_higher": word_regressed,
         "recordings_word_errors_equal": word_tied,
@@ -283,17 +329,19 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--markdown-output", type=Path, required=True)
     args = parser.parse_args()
+    try:
+        output_path, markdown_path = _output_paths(args.output, args.markdown_output)
+    except ValueError as error:
+        parser.error(str(error))
     report = compare_reports(
         json.loads(args.baseline.read_text(encoding="utf-8")),
         json.loads(args.candidate.read_text(encoding="utf-8")),
         bootstrap_replicates=args.replicates,
         seed=args.seed,
     )
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.markdown_output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    args.markdown_output.write_text(render_markdown(report), encoding="utf-8")
-    print(f"Wrote {args.output} and {args.markdown_output}")
+    _write_text_atomically(output_path, json.dumps(report, indent=2) + "\n")
+    _write_text_atomically(markdown_path, render_markdown(report))
+    print(f"Wrote {output_path} and {markdown_path}")
 
 
 if __name__ == "__main__":
