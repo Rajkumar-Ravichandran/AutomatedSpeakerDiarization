@@ -1,8 +1,17 @@
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from scripts.compare_tinyasr_runtime_reports import compare_reports, render_markdown
+from scripts.compare_tinyasr_runtime_reports import (
+    _output_paths,
+    _write_text_atomically,
+    compare_reports,
+    main,
+    render_markdown,
+)
 
 
 def make_report(
@@ -138,6 +147,51 @@ class TinyAsrRuntimeComparisonTests(unittest.TestCase):
         self.assertIn("a" * 40, markdown)
         self.assertIn("b" * 40, markdown)
         self.assertIn("do not establish a speed difference", markdown)
+
+    def test_output_paths_reject_same_file_and_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "report.json"
+            with self.assertRaisesRegex(ValueError, "different files"):
+                _output_paths(output, root / "." / "report.json")
+
+            target = root / "external.txt"
+            target.write_text("preserve", encoding="utf-8")
+            link = root / "report.md"
+            link.symlink_to(target)
+            with self.assertRaisesRegex(ValueError, "symlinks"):
+                _output_paths(output, link)
+            self.assertEqual(target.read_text(encoding="utf-8"), "preserve")
+
+    def test_atomic_writer_replaces_output_without_following_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "external.txt"
+            target.write_text("preserve", encoding="utf-8")
+            output = root / "report.json"
+            output.symlink_to(target)
+
+            _write_text_atomically(output, '{"complete": true}\n')
+
+            self.assertFalse(output.is_symlink())
+            self.assertEqual(output.read_text(encoding="utf-8"), '{"complete": true}\n')
+            self.assertEqual(target.read_text(encoding="utf-8"), "preserve")
+
+    def test_cli_rejects_colliding_output_paths_before_reading_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = str(Path(directory) / "same-report")
+            arguments = [
+                "compare",
+                "missing-baseline",
+                "missing-candidate",
+                "--output",
+                output,
+                "--markdown-output",
+                output,
+            ]
+            with patch("sys.argv", arguments), self.assertRaises(SystemExit) as raised:
+                main()
+            self.assertEqual(raised.exception.code, 2)
 
 
 if __name__ == "__main__":
