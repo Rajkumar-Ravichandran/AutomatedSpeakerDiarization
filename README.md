@@ -130,7 +130,7 @@ source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 ```
 
-The pipeline can use TinyASR instead of faster-whisper for on-device transcription. It needs no speech API key. Audio stays on the local device during recognition. The installer supports all 38 packs at the pinned TinyASR source revision. It downloads only the selected pack. Use a language code from the table below. Automatic language detection is limited to the four languages in the default pack.
+The pipeline can use TinyASR instead of faster-whisper for on-device transcription. It needs no speech API key. Audio stays on the local device during recognition. The installer supports all 38 verified model packs from the pinned asset revision below. It downloads only the selected pack. Use a language code from the table below. Automatic language detection checks the languages in the selected pack; the default pack has four.
 
 | Pack ID | Language codes accepted by TinyASR |
 | --- | --- |
@@ -173,7 +173,7 @@ The pipeline can use TinyASR instead of faster-whisper for on-device transcripti
 | `yue` | `yue` |
 | `zh` | `zh-Hans`, `zh-Hant` |
 
-The checked model pack is pinned to upstream commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`. The setup script checks the SHA-256 digest of each compressed and uncompressed file. It does not add model weights to Git.
+The checked model files are pinned to asset commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`. The Rust worker is pinned separately to source commit `82df8aaa266baacd80f54f80459028dd24e55b31`. The setup script checks the SHA-256 digest of each compressed and uncompressed file. It does not add model weights to Git.
 
 Install [Rust with rustup](https://rustup.rs/). This repo pins Rust 1.101.0 in `rust-toolchain.toml`. Then build the worker and download the default model pack:
 
@@ -280,6 +280,13 @@ measures one-file end-to-end latency for this adapter. Aggregate real-time facto
 TinyASR call time divided by total audio duration. It does not measure sustained streaming,
 memory use, or performance on other hardware. The [50-recording runtime report](docs/verification/tinyasr-runtime-fleurs-en-us-50.md)
 includes the exact run settings and machine-readable results.
+
+The [runtime revision comparison](docs/verification/tinyasr-runtime-revision-comparison-2027-01-01.md)
+uses the same 50 FLEURS recordings, normalization, model files, and settings for both workers.
+The candidate runtime reduced WER by 1.66 percentage points in this sample. Its paired 95% interval
+was -4.21 to -0.18 points. CER fell by 1.46 points, but its interval includes zero. These results
+cover one read-speech locale and test split. Timing is descriptive for one run and does not establish
+a speed improvement.
 
 Run all rows in the English validation split with:
 
