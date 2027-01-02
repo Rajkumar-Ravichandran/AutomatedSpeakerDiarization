@@ -314,7 +314,9 @@ python -m scripts.evaluate_tinyasr_fleurs --config en_us --split validation --li
 
 The report describes this FLEURS split and these synthetic noise levels. White noise does not
 represent room acoustics, competing speech, reverberation, or device noise. The command does not
-calculate confidence intervals. Use the paired sentence-cluster bootstrap to summarize changes
+calculate confidence intervals. It records per-recording noisy inference time and the noisy-to-clean
+latency ratio, plus the median ratio for each noise condition. This ratio includes worker startup
+and model load on both calls, so treat it as a descriptive paired measure for this run. Use the paired sentence-cluster bootstrap to summarize changes
 from clean audio:
 
 ```bash

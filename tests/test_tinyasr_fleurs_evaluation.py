@@ -22,6 +22,7 @@ from scripts.evaluate_tinyasr_fleurs import (
     normalize,
     score_text,
     summarize_latency,
+    summarize_latency_ratio,
     validate_noise_conditions,
     write_noisy_audio,
 )
@@ -42,8 +43,9 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
             get_tinyasr_source_revision(revision, custom_worker=True), revision
         )
         for invalid in ("c2e03f", "g" * 40, ""):
-            with self.subTest(invalid=invalid), self.assertRaisesRegex(
-                ValueError, "full 40-character"
+            with (
+                self.subTest(invalid=invalid),
+                self.assertRaisesRegex(ValueError, "full 40-character"),
             ):
                 get_tinyasr_source_revision(invalid)
 
@@ -142,6 +144,15 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
                 self.assertRaises((TypeError, ValueError)),
             ):
                 summarize_latency(values)
+
+    def test_noise_latency_ratio_summary_uses_available_paired_rows(self) -> None:
+        examples = [
+            {"noise_conditions": {"10db": {"latency_ratio_vs_clean": 1.5}}},
+            {"noise_conditions": {"10db": {"latency_ratio_vs_clean": 0.5}}},
+            {"noise_conditions": {"10db": {"latency_ratio_vs_clean": None}}},
+        ]
+        self.assertEqual(summarize_latency_ratio(examples, "10db"), 1.0)
+        self.assertIsNone(summarize_latency_ratio(examples, "0db"))
 
     def test_sample_indices_cover_endpoints_and_have_no_duplicates(self) -> None:
         indices = _sample_indices(50)
