@@ -208,7 +208,9 @@ def get_tinyasr_source_revision(
             raise ValueError("TinyASR dependency must pin a Git revision in Cargo.toml")
         revision = dependency.get("rev")
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
-        raise ValueError("TinyASR source revision must be a full 40-character commit ID")
+        raise ValueError(
+            "TinyASR source revision must be a full 40-character commit ID"
+        )
     return revision
 
 
@@ -260,6 +262,22 @@ def summarize_latency(values: Sequence[float]) -> dict[str, float | None]:
         "median_seconds": round(statistics.median(ordered), 6),
         "p95_nearest_rank_seconds": round(ordered[p95_index], 6),
     }
+
+
+def summarize_latency_ratio(
+    examples: Sequence[dict[str, Any]], condition_name: str
+) -> float | None:
+    """Return the median paired noisy-to-clean latency ratio when available."""
+    ratios = [
+        condition["latency_ratio_vs_clean"]
+        for example in examples
+        if isinstance((conditions := example.get("noise_conditions")), dict)
+        and isinstance((condition := conditions.get(condition_name)), dict)
+        and isinstance(condition.get("latency_ratio_vs_clean"), (int, float))
+        and not isinstance(condition["latency_ratio_vs_clean"], bool)
+        and math.isfinite(condition["latency_ratio_vs_clean"])
+    ]
+    return round(statistics.median(ratios), 6) if ratios else None
 
 
 def get_parser() -> argparse.ArgumentParser:
@@ -343,7 +361,8 @@ def _sample_indices(
 def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     tinyasr_source_revision = get_tinyasr_source_revision(
         args.tinyasr_source_revision,
-        custom_worker=args.worker is not None or os.environ.get("TINYASR_WORKER") is not None,
+        custom_worker=args.worker is not None
+        or os.environ.get("TINYASR_WORKER") is not None,
     )
     try:
         import datasets
@@ -510,9 +529,8 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                         beam_size=args.beam_size,
                         threads=args.threads,
                     )
-                    noisy_inference_seconds[snr_db] += (
-                        time.perf_counter() - noisy_started
-                    )
+                    noisy_elapsed_seconds = time.perf_counter() - noisy_started
+                    noisy_inference_seconds[snr_db] += noisy_elapsed_seconds
                     noisy_hypothesis = normalize(
                         " ".join(str(segment["text"]) for segment in noisy_segments)
                     )
@@ -522,6 +540,12 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                         "seed": condition_seed,
                         "measured_snr_db": measured_snr_db,
                         "tinyasr": noisy_score,
+                        "tinyasr_inference_seconds": round(noisy_elapsed_seconds, 6),
+                        "latency_ratio_vs_clean": round(
+                            noisy_elapsed_seconds / inference_seconds, 6
+                        )
+                        if inference_seconds > 0
+                        else None,
                     }
             if whisper_model is not None:
                 whisper_started = time.perf_counter()
@@ -627,6 +651,9 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 f"{snr_db:g}db": {
                     "requested_snr_db": snr_db,
                     "inference_seconds": round(noisy_inference_seconds[snr_db], 3),
+                    "median_latency_ratio_vs_clean": summarize_latency_ratio(
+                        examples, f"{snr_db:g}db"
+                    ),
                     **format_metrics(noisy_totals[snr_db]),
                 }
                 for snr_db in noise_conditions

@@ -2,6 +2,10 @@
 
 This file records notable project changes by implementation date.
 
+## 2027-01-02
+
+- Added per-recording and median noisy-to-clean TinyASR latency ratios to the controlled-noise evaluation. The ratios use paired clean and noisy calls and remain descriptive because each call includes worker startup and model loading.
+
 ## 2027-01-01
 
 - Reject colliding and symlinked TinyASR comparison output paths, then replace each report atomically so a failed write does not leave partial JSON or Markdown.
