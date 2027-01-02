@@ -83,6 +83,28 @@ class TinyAsrRuntimeComparisonTests(unittest.TestCase):
         self.assertEqual(report["wer_difference_ci_95_percentage_points"], [0, 0])
         self.assertEqual(report["cer_difference_ci_95_percentage_points"], [0, 0])
 
+    def test_total_worker_time_uses_the_mode_specific_complete_lifecycle(self) -> None:
+        baseline = {**self.baseline, "tinyasr_worker_mode": "per-recording"}
+        candidate = {
+            **self.candidate,
+            "tinyasr_worker_mode": "persistent",
+            "tinyasr_worker_process_seconds": 1.5,
+        }
+
+        report = compare_reports(baseline, candidate, bootstrap_replicates=20, seed=3)
+
+        self.assertEqual(report["baseline_worker_mode"], "per-recording")
+        self.assertEqual(report["candidate_worker_mode"], "persistent")
+        self.assertEqual(report["baseline_total_worker_seconds"], 3.0)
+        self.assertEqual(report["candidate_total_worker_seconds"], 1.5)
+        self.assertEqual(report["candidate_minus_baseline_worker_seconds"], -1.5)
+        self.assertEqual(report["candidate_worker_time_change_percent"], -50.0)
+
+    def test_persistent_report_requires_complete_worker_time(self) -> None:
+        candidate = {**self.candidate, "tinyasr_worker_mode": "persistent"}
+        with self.assertRaisesRegex(ValueError, "persistent reports need"):
+            compare_reports(self.baseline, candidate, bootstrap_replicates=10)
+
     def test_bootstrap_is_deterministic(self) -> None:
         first = compare_reports(
             self.baseline, self.candidate, bootstrap_replicates=200, seed=17
@@ -146,7 +168,7 @@ class TinyAsrRuntimeComparisonTests(unittest.TestCase):
         markdown = render_markdown(report)
         self.assertIn("a" * 40, markdown)
         self.assertIn("b" * 40, markdown)
-        self.assertIn("do not establish a speed difference", markdown)
+        self.assertIn("not a direct comparison", markdown)
 
     def test_output_paths_reject_same_file_and_symlinks(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

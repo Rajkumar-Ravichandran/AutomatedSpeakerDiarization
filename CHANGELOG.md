@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2027-01-02
 
+- Add a persistent TinyASR worker protocol and an opt-in FLEURS evaluation mode that loads the model once per split. Report one-time model load and batch process time separately from per-recording inference, and retain the prior per-recording mode for historical timing comparisons. A paired 50-recording report preserves WER and CER; its one-run worker timings are documented without a general speed claim.
 - Reject zero, negative, and non-finite TinyASR CLI timeouts during argument parsing, before the pipeline loads its speaker model.
 - Make the TinyASR worker timeout configurable in the diarization API and CLI, so long recordings can use a suitable limit. Keep the existing 30-minute default.
 - Added per-recording and median noisy-to-clean TinyASR latency ratios to the controlled-noise evaluation. The ratios use paired clean and noisy calls and remain descriptive because each call includes worker startup and model loading.

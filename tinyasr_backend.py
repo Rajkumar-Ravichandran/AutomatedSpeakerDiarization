@@ -8,8 +8,10 @@ import os
 import subprocess
 import tempfile
 import threading
+import time
 import unicodedata
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +21,18 @@ MAX_CONTEXT_BYTES = 8 * 1024
 MAX_CONTEXT_JSON_BYTES = 16 * 1024
 MAX_CONTEXT_FILE_BYTES = 16 * 1024
 CONTEXT_PHRASES_ENV = "TINYASR_CONTEXT_PHRASES_JSON"
+BATCH_START = (2**32 - 1).to_bytes(4, "little")
+MAX_BATCH_CHUNK_SAMPLES = 16_384
+
+
+@dataclass(frozen=True, slots=True)
+class TinyASRBatchResult:
+    """Results from one persistent TinyASR worker process."""
+
+    segments: list[list[dict[str, float | str]]]
+    model_load_seconds: float
+    inference_seconds: list[float]
+    process_seconds: float
 
 
 def normalize_context_phrases(phrases: Sequence[str]) -> list[str]:
@@ -417,3 +431,200 @@ def transcribe_with_tinyasr(
         else:
             print(f"TinyASR detected {detected} (probability {probability:.2f}).")
     return words_to_segments(payload["words"])
+
+
+def transcribe_many_with_tinyasr(
+    audio_files: Sequence[str | Path],
+    *,
+    language: str,
+    asr_model: str | Path,
+    vad_model: str | Path,
+    worker: str | Path | None = None,
+    beam_size: int = 4,
+    threads: int = 1,
+    context_phrases: Sequence[str] = (),
+    timeout_seconds: float | None = 1800,
+) -> TinyASRBatchResult:
+    """Transcribe files in one worker and keep model load outside row timing."""
+    if isinstance(audio_files, (str, bytes)) or not isinstance(audio_files, Sequence):
+        raise TypeError("audio_files must be a sequence of paths")
+    paths = [Path(path).expanduser().resolve() for path in audio_files]
+    if not paths:
+        raise ValueError("audio_files must contain at least one path")
+    if (
+        not isinstance(language, str)
+        or not language.strip()
+        or language.strip() == "auto"
+        or any(char in language for char in ",;|+ ")
+    ):
+        raise ValueError("batch mode needs one explicit TinyASR language code")
+    if (
+        isinstance(beam_size, bool)
+        or not isinstance(beam_size, int)
+        or not 1 <= beam_size <= 16
+    ):
+        raise ValueError("beam_size must be an integer from 1 to 16")
+    if (
+        isinstance(threads, bool)
+        or not isinstance(threads, int)
+        or not 1 <= threads <= 32
+    ):
+        raise ValueError("threads must be an integer from 1 to 32")
+    if timeout_seconds is not None and (
+        isinstance(timeout_seconds, bool)
+        or not isinstance(timeout_seconds, (int, float))
+        or not math.isfinite(timeout_seconds)
+        or timeout_seconds <= 0
+    ):
+        raise ValueError("timeout_seconds must be a finite positive number or None")
+    normalized_context = normalize_context_phrases(context_phrases)
+    asr_path = Path(asr_model).expanduser().resolve()
+    vad_path = Path(vad_model).expanduser().resolve()
+    for label, path in (("ASR model", asr_path), ("VAD model", vad_path)):
+        if not path.is_file():
+            raise FileNotFoundError(f"{label} file does not exist: {path}")
+    for path in paths:
+        if not path.is_file():
+            raise FileNotFoundError(f"audio file does not exist: {path}")
+
+    try:
+        import numpy as np
+    except ImportError as error:
+        raise RuntimeError(
+            "TinyASR audio loading requires numpy, soundfile, and soxr"
+        ) from error
+
+    command = [
+        str(_resolve_worker(worker)),
+        str(asr_path),
+        str(vad_path),
+        language.strip(),
+        str(beam_size),
+        str(threads),
+        "-",
+        "--batch",
+    ]
+    process_env = os.environ.copy()
+    process_env.pop(CONTEXT_PHRASES_ENV, None)
+    if normalized_context:
+        process_env[CONTEXT_PHRASES_ENV] = json.dumps(
+            normalized_context, ensure_ascii=False, separators=(",", ":")
+        )
+    stream_errors: list[Exception] = []
+    stop_feeding = threading.Event()
+    process_started = time.perf_counter()
+    with (
+        tempfile.TemporaryFile() as stdout_file,
+        tempfile.TemporaryFile() as stderr_file,
+    ):
+        process = subprocess.Popen(
+            command,
+            stdin=subprocess.PIPE,
+            stdout=stdout_file,
+            stderr=stderr_file,
+            env=process_env,
+        )
+        assert process.stdin is not None
+
+        def feed_audio() -> None:
+            try:
+                for audio_path in paths:
+                    if stop_feeding.is_set():
+                        break
+                    process.stdin.write(BATCH_START)
+                    for samples in _iter_audio_chunks(audio_path):
+                        if stop_feeding.is_set():
+                            break
+                        if not np.isfinite(samples).all():
+                            raise ValueError("audio contains non-finite samples")
+                        if np.max(np.abs(samples), initial=0.0) > 1.0:
+                            raise ValueError(
+                                "audio samples must be in the range -1 to 1"
+                            )
+                        for start in range(0, len(samples), MAX_BATCH_CHUNK_SAMPLES):
+                            chunk = samples[start : start + MAX_BATCH_CHUNK_SAMPLES]
+                            process.stdin.write(len(chunk).to_bytes(4, "little"))
+                            process.stdin.write(chunk.tobytes())
+                    process.stdin.write(b"\0\0\0\0")
+            except BrokenPipeError:
+                pass
+            except Exception as error:  # noqa: BLE001 - propagate feeder failures
+                stream_errors.append(error)
+            finally:
+                try:
+                    process.stdin.close()
+                except OSError:
+                    pass
+
+        feeder = threading.Thread(target=feed_audio, name="tinyasr-batch-audio-feeder")
+        feeder.start()
+        try:
+            process.wait(timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            stop_feeding.set()
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+            feeder.join()
+            raise
+        except KeyboardInterrupt:
+            stop_feeding.set()
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            feeder.join()
+            raise
+        stop_feeding.set()
+        feeder.join()
+        process_seconds = time.perf_counter() - process_started
+        stdout_file.seek(0)
+        stderr_file.seek(0)
+        stdout = stdout_file.read()
+        stderr = stderr_file.read()
+    if stream_errors:
+        raise stream_errors[0]
+    if process.returncode != 0:
+        detail = stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(
+            detail or f"TinyASR worker exited with status {process.returncode}"
+        )
+    try:
+        lines = stdout.decode("utf-8").splitlines()
+        messages = [json.loads(line) for line in lines]
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise RuntimeError("TinyASR batch worker returned invalid JSONL") from error
+    if len(messages) != len(paths) + 1:
+        raise RuntimeError("TinyASR batch worker returned an unexpected result count")
+    ready, *results = messages
+    load_seconds = ready.get("model_load_seconds") if isinstance(ready, dict) else None
+    if (
+        not isinstance(ready, dict)
+        or ready.get("type") != "ready"
+        or isinstance(load_seconds, bool)
+        or not isinstance(load_seconds, (int, float))
+        or not math.isfinite(load_seconds)
+        or load_seconds < 0
+    ):
+        raise RuntimeError("TinyASR batch worker returned invalid readiness metadata")
+    segments, inference_seconds = [], []
+    for index, result in enumerate(results):
+        elapsed = result.get("elapsed_seconds") if isinstance(result, dict) else None
+        if (
+            not isinstance(result, dict)
+            or result.get("type") != "result"
+            or result.get("language") != language.strip()
+            or not isinstance(result.get("words"), list)
+            or isinstance(elapsed, bool)
+            or not isinstance(elapsed, (int, float))
+            or not math.isfinite(elapsed)
+            or elapsed < 0
+        ):
+            raise RuntimeError(f"TinyASR batch worker returned invalid result {index}")
+        segments.append(words_to_segments(result["words"]))
+        inference_seconds.append(float(elapsed))
+    return TinyASRBatchResult(
+        segments=segments,
+        model_load_seconds=float(load_seconds),
+        inference_seconds=inference_seconds,
+        process_seconds=process_seconds,
+    )

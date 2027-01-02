@@ -4,6 +4,7 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
@@ -16,6 +17,7 @@ from scripts.evaluate_tinyasr_fleurs import (
     _sample_indices,
     add_scores,
     edit_distance,
+    evaluate,
     format_metrics,
     get_parser,
     get_tinyasr_source_revision,
@@ -26,6 +28,7 @@ from scripts.evaluate_tinyasr_fleurs import (
     validate_noise_conditions,
     write_noisy_audio,
 )
+from tinyasr_backend import TinyASRBatchResult
 
 
 class TinyAsrFleursEvaluationTests(unittest.TestCase):
@@ -221,6 +224,83 @@ class TinyAsrFleursEvaluationTests(unittest.TestCase):
     def test_validation_split_can_be_selected(self) -> None:
         args = get_parser().parse_args(["--split", "validation"])
         self.assertEqual(args.split, "validation")
+
+    def test_worker_lifecycle_can_be_selected_for_evaluation(self) -> None:
+        default = get_parser().parse_args([])
+        persistent = get_parser().parse_args(["--worker-mode", "persistent"])
+        self.assertEqual(default.worker_mode, "per-recording")
+        self.assertEqual(persistent.worker_mode, "persistent")
+        with self.assertRaises(SystemExit):
+            get_parser().parse_args(["--worker-mode", "unknown"])
+
+    def test_persistent_evaluation_records_one_load_and_pairs_rows(self) -> None:
+        audio = io.BytesIO()
+        sf.write(audio, np.zeros(16_000, dtype=np.float32), 16_000, format="WAV")
+        rows = [
+            {
+                "id": 100 + index,
+                "transcription": "test speech",
+                "raw_transcription": "test speech",
+                "num_samples": 16_000,
+                "audio": {"bytes": audio.getvalue()},
+            }
+            for index in range(2)
+        ]
+
+        class Dataset:
+            def cast_column(self, *_args):
+                return self
+
+            def __iter__(self):
+                return iter(rows)
+
+        segments = [
+            [{"start": 0.0, "end": 0.5, "text": "test speech"}],
+            [{"start": 0.0, "end": 0.5, "text": "test peach"}],
+        ]
+        batch = TinyASRBatchResult(
+            segments=segments,
+            model_load_seconds=0.25,
+            inference_seconds=[0.1, 0.2],
+            process_seconds=0.6,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            model, vad = folder / "model.tzf", folder / "vad.onnx"
+            model.touch()
+            vad.touch()
+            args = get_parser().parse_args(
+                [
+                    "--limit",
+                    "2",
+                    "--worker-mode",
+                    "persistent",
+                    "--asr-model",
+                    str(model),
+                    "--vad-model",
+                    str(vad),
+                ]
+            )
+            with (
+                patch.dict(TEST_ROWS_BY_CONFIG, {"en_us": 2}),
+                patch("datasets.load_dataset", return_value=Dataset()),
+                patch(
+                    "scripts.evaluate_tinyasr_fleurs.transcribe_many_with_tinyasr",
+                    return_value=batch,
+                ) as transcribe,
+            ):
+                report = evaluate(args)
+
+        self.assertEqual(transcribe.call_count, 1)
+        self.assertEqual(len(transcribe.call_args.args[0]), 2)
+        self.assertEqual(report["sample_count"], 2)
+        self.assertEqual(report["tinyasr_worker_mode"], "persistent")
+        self.assertEqual(report["tinyasr_worker_model_load_seconds"], 0.25)
+        self.assertEqual(report["tinyasr_worker_process_seconds"], 0.6)
+        self.assertEqual(report["examples"][0]["id"], 100)
+        self.assertEqual(report["examples"][1]["id"], 101)
+        self.assertEqual(report["tinyasr_inference_seconds"], 0.3)
+        self.assertEqual(report["wer"], 0.25)
 
     def test_hindi_locale_selects_hindi_model_pack(self) -> None:
         args = get_parser().parse_args(["--config", "hi_in"])
