@@ -360,6 +360,44 @@ The full 394-row English validation result measured 10.6% clean WER, 12.5% at 20
 11.51 points (9.42 to 13.77), and 51.12 points (47.85 to 54.42). See the [machine-readable run](docs/verification/tinyasr-fleurs-en-us-noise-validation.json)
 and the [bootstrap summary](docs/verification/tinyasr-fleurs-en-us-noise-validation-summary.md).
 
+### Audit recorded speech output
+
+Use `scripts.evaluate_recorded_speech` to compare two sets of generated or recorded speech against
+the same expected text. This supports local voice-agent and speech-synthesis checks. It uses the
+same local TinyASR worker as the diarization pipeline. It does not call a hosted service.
+
+Create a UTF-8 JSON Lines manifest. Each turn needs one row for each variant:
+
+```jsonl
+{"turn_id":"turn-001","variant":"baseline","audio":"baseline/turn-001.wav","reference":"The expected spoken words."}
+{"turn_id":"turn-001","variant":"candidate","audio":"candidate/turn-001.wav","reference":"The expected spoken words."}
+```
+
+Keep the recordings under one audio root. The validator rejects incomplete pairs, duplicate rows,
+reference mismatches, paths outside the root, symbolic links, unsupported audio, and oversized files.
+Run the comparison with the installed TinyASR model files:
+
+```bash
+python -m scripts.evaluate_recorded_speech \
+  --manifest /path/to/manifest.jsonl \
+  --audio-root /path/to/recordings \
+  --language en \
+  --asr-model tinyasr-models/tinyasr-c2e03f26442a/en-es-it-pt.tzf \
+  --vad-model tinyasr-models/tinyasr-c2e03f26442a/silero_vad.onnx \
+  --baseline baseline --candidate candidate \
+  --output /path/to/recorded-speech-report.json
+```
+
+The report includes WER, CER, per-recording inference time, model load time, and a paired
+turn-cluster bootstrap interval for the candidate-minus-baseline WER difference. It omits reference
+text, recognized text, and audio paths. It copies turn IDs, so use pseudonymous IDs. WER and CER
+measure agreement with one ASR system. They are not human listening scores and do not prove that
+the audio sounds natural or is easy for people to understand. A result applies to the supplied
+recordings, language, TinyASR model, and worker revision.
+
+The [evaluation contract](docs/verification/recorded-speech-output-audit.md) describes the input,
+privacy, and statistical limits.
+
 ### Review error rates by FLEURS gender label
 
 The subgroup report reuses saved per-recording error counts. It streams the pinned FLEURS `id` and `gender` columns, then joins each saved result by row ordinal and checks the FLEURS ID. It does not run either speech model or save audio, transcript text, row IDs, or individual labels in the aggregate report.
