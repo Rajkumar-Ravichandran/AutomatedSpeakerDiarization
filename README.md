@@ -275,6 +275,26 @@ python -m scripts.evaluate_tinyasr_fleurs --limit 647 --beam-size 4 --threads 4 
 
 The default uses 50 evenly spaced rows from the pinned split. The full split takes longer. The evaluator requires the TinyASR worker and verified local models from the setup steps above. It stores per-row error counts and aggregate metrics, not the dataset audio or transcripts. The current streamed-input check and its 50-row result are in [`docs/verification/tinyasr-streaming-fleurs-en-us-50.md`](docs/verification/tinyasr-streaming-fleurs-en-us-50.md).
 
+Use `--worker-mode persistent` to load TinyASR once and reuse it for the selected split. This mode also reuses the same model for each requested synthetic-noise condition. It needs the batch-capable worker built from this repository. Do not set `TINYASR_WORKER` or pass `--worker` in persistent mode.
+
+```bash
+cargo build --release --manifest-path native/tinyasr-worker/Cargo.toml
+python -m scripts.evaluate_tinyasr_fleurs --config en_us --limit 50 \
+  --threads 4 --worker-mode persistent \
+  --output /tmp/tinyasr-fleurs-en-us-persistent.json
+```
+
+Persistent reports separate one-time model load time from worker process time. Per-recording
+TinyASR time excludes model load in persistent mode. In the default `per-recording` mode, each
+recording time includes worker startup and model load. Keep the mode and report fields in view when
+you compare timing. The report does not include dataset download or preparation time.
+
+The paired 50-recording check preserved the same WER and CER in both modes. In this one run, total
+worker time was 11.859 seconds in per-recording mode and 4.157 seconds in persistent mode. This
+single run does not establish a general speed gain. See the [persistent evaluation report](docs/verification/tinyasr-persistent-fleurs-en-us-50.json)
+and [paired comparison](docs/verification/tinyasr-persistent-worker-comparison-2027-01-02.md)
+for the exact setup and limits.
+
 Each new evaluation report also records per-recording TinyASR call time, recording duration,
 and real-time factor (call time divided by audio duration). The summary reports median and
 nearest-rank p95 call latency. A call includes the local worker startup and model load, so this

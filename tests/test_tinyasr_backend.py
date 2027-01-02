@@ -15,6 +15,7 @@ from tinyasr_backend import (
     _iter_audio_chunks,
     load_context_phrases,
     normalize_context_phrases,
+    transcribe_many_with_tinyasr,
     transcribe_with_tinyasr,
     words_to_segments,
 )
@@ -304,6 +305,75 @@ class TinyAsrWorkerTests(unittest.TestCase):
                     asr_model=model,
                     vad_model=vad,
                     language_id_model=lid,
+                )
+
+    def test_batch_worker_loads_once_and_returns_ordered_results(self):
+        with self._temporary_directory() as temporary:
+            folder = Path(temporary)
+            audio_files = [
+                self._write_audio(
+                    folder, f"input-{index}.wav", np.full(32, value, dtype=np.float32)
+                )
+                for index, value in enumerate((0.25, -0.25))
+            ]
+            model, vad = folder / "model.tzf", folder / "vad.onnx"
+            model.touch()
+            vad.touch()
+            startup_file = folder / "startup.txt"
+            worker = self._write_worker(
+                folder,
+                "import json, pathlib, struct, sys\n"
+                f"pathlib.Path({str(startup_file)!r}).write_text('loaded')\n"
+                "source = sys.stdin.buffer\n"
+                "print(json.dumps({'type': 'ready', 'model_load_seconds': 0.25}), flush=True)\n"
+                "while True:\n"
+                "    marker = source.read(4)\n"
+                "    if not marker: break\n"
+                "    assert struct.unpack('<I', marker)[0] == 0xffffffff\n"
+                "    samples = 0\n"
+                "    while True:\n"
+                "        header = source.read(4)\n"
+                "        count = struct.unpack('<I', header)[0]\n"
+                "        if count == 0: break\n"
+                "        data = source.read(count * 4)\n"
+                "        assert len(data) == count * 4\n"
+                "        samples += count\n"
+                "    print(json.dumps({'type': 'result', 'language': sys.argv[3], 'elapsed_seconds': samples / 1000, 'words': [{'text': str(samples), 'start': 0.0, 'end': 0.1, 'join': False}]}), flush=True)\n",
+            )
+
+            result = transcribe_many_with_tinyasr(
+                audio_files,
+                language="en",
+                asr_model=model,
+                vad_model=vad,
+                worker=worker,
+            )
+
+            self.assertEqual(startup_file.read_text(encoding="utf-8"), "loaded")
+            self.assertEqual(len(result.segments), 2)
+            self.assertEqual(
+                [segments[0]["text"] for segments in result.segments], ["32", "32"]
+            )
+            self.assertEqual(result.model_load_seconds, 0.25)
+            self.assertEqual(result.inference_seconds, [0.032, 0.032])
+            self.assertGreater(result.process_seconds, 0)
+
+    def test_batch_worker_rejects_automatic_language_and_empty_batch(self):
+        with self._temporary_directory() as temporary:
+            folder = Path(temporary)
+            model, vad = folder / "model.tzf", folder / "vad.onnx"
+            model.touch()
+            vad.touch()
+            with self.assertRaisesRegex(ValueError, "explicit TinyASR language"):
+                transcribe_many_with_tinyasr(
+                    [folder / "missing.wav"],
+                    language="auto",
+                    asr_model=model,
+                    vad_model=vad,
+                )
+            with self.assertRaisesRegex(ValueError, "at least one"):
+                transcribe_many_with_tinyasr(
+                    [], language="en", asr_model=model, vad_model=vad
                 )
 
     def test_surfaces_worker_errors_without_hiding_the_reason(self):

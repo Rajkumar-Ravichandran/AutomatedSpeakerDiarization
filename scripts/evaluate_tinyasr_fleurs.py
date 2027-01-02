@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from tinyasr_backend import transcribe_with_tinyasr
+from tinyasr_backend import transcribe_many_with_tinyasr, transcribe_with_tinyasr
 
 DATASET_REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 DATASET_ID = "google/fleurs"
@@ -307,6 +307,12 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument("--beam-size", type=int, default=5)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument(
+        "--worker-mode",
+        choices=("per-recording", "persistent"),
+        default="per-recording",
+        help="reuse one loaded TinyASR model across the split with persistent mode",
+    )
+    parser.add_argument(
         "--asr-model",
         type=Path,
         default=None,
@@ -457,10 +463,14 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     }
     noisy_inference_seconds = dict.fromkeys(noise_conditions, 0.0)
     examples: list[dict[str, Any]] = []
+    worker_model_load_seconds = None
+    worker_process_seconds = None
     started = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="tinyasr-fleurs-") as directory:
         temp_dir = Path(directory)
         observed = 0
+        prepared = []
+        batch_audio_paths = []
         for ordinal, row in enumerate(rows):
             observed = ordinal + 1
             if ordinal not in selected:
@@ -475,28 +485,92 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
             )
             if not reference:
                 raise RuntimeError(f"FLEURS row {ordinal} has an empty reference")
-            tinyasr_started = time.perf_counter()
-            segments = transcribe_with_tinyasr(
-                audio_path,
+            item = {
+                "ordinal": ordinal,
+                "id": row.get("id"),
+                "reference": reference,
+                "audio_path": audio_path,
+                "audio_seconds": float(row.get("num_samples", 0)) / 16_000,
+                "noise_inputs": [],
+            }
+            prepared.append(item)
+            batch_audio_paths.append(audio_path)
+            for snr_db in noise_conditions:
+                condition_seed = _condition_seed(
+                    args.noise_seed, config, ordinal, snr_db
+                )
+                noisy_path = temp_dir / f"fleurs-{ordinal:04d}-{snr_db:g}db.wav"
+                measured_snr_db = write_noisy_audio(
+                    audio["bytes"], noisy_path, snr_db=snr_db, seed=condition_seed
+                )
+                item["noise_inputs"].append(
+                    {
+                        "snr_db": snr_db,
+                        "seed": condition_seed,
+                        "path": noisy_path,
+                        "measured_snr_db": measured_snr_db,
+                    }
+                )
+                batch_audio_paths.append(noisy_path)
+        if observed != split_rows:
+            raise RuntimeError(
+                f"Expected {split_rows} rows in the pinned FLEURS {config} split; found {observed}"
+            )
+        batch_result = None
+        if args.worker_mode == "persistent":
+            if args.worker is not None or os.environ.get("TINYASR_WORKER"):
+                raise ValueError(
+                    "persistent mode needs this repository's batch-capable worker; unset TINYASR_WORKER and omit --worker"
+                )
+            batch_result = transcribe_many_with_tinyasr(
+                batch_audio_paths,
                 language=language,
                 asr_model=args.asr_model,
                 vad_model=args.vad_model,
-                worker=args.worker,
                 beam_size=args.beam_size,
                 threads=args.threads,
             )
-            inference_seconds = time.perf_counter() - tinyasr_started
+            worker_model_load_seconds = batch_result.model_load_seconds
+            worker_process_seconds = batch_result.process_seconds
+            expected_results = len(prepared) + sum(
+                len(item["noise_inputs"]) for item in prepared
+            )
+            if len(batch_result.segments) != expected_results:
+                raise RuntimeError(
+                    "persistent TinyASR worker returned an unexpected result count"
+                )
+
+        batch_index = 0
+        for item in prepared:
+            ordinal = item["ordinal"]
+            if batch_result is None:
+                tinyasr_started = time.perf_counter()
+                segments = transcribe_with_tinyasr(
+                    item["audio_path"],
+                    language=language,
+                    asr_model=args.asr_model,
+                    vad_model=args.vad_model,
+                    worker=args.worker,
+                    beam_size=args.beam_size,
+                    threads=args.threads,
+                )
+                inference_seconds = time.perf_counter() - tinyasr_started
+            else:
+                segments = batch_result.segments[batch_index]
+                inference_seconds = batch_result.inference_seconds[batch_index]
+            batch_index += 1
             tinyasr_inference_seconds += inference_seconds
             per_recording_inference_seconds.append(inference_seconds)
             hypothesis = normalize(
                 " ".join(str(segment["text"]) for segment in segments)
             )
+            reference = item["reference"]
             tinyasr_score = score_text(reference, hypothesis)
             add_scores(tinyasr_totals, tinyasr_score)
-            recording_audio_seconds = float(row.get("num_samples", 0)) / 16_000
+            recording_audio_seconds = item["audio_seconds"]
             example = {
                 "ordinal": ordinal,
-                "id": row.get("id"),
+                "id": item["id"],
                 "tinyasr": tinyasr_score,
                 "tinyasr_inference_seconds": round(inference_seconds, 6),
                 "audio_seconds": round(recording_audio_seconds, 6),
@@ -508,28 +582,26 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
             }
             if noise_conditions:
                 example["noise_conditions"] = {}
-                for snr_db in noise_conditions:
-                    condition_seed = _condition_seed(
-                        args.noise_seed, config, ordinal, snr_db
-                    )
-                    noisy_path = temp_dir / f"fleurs-{ordinal:04d}-{snr_db:g}db.wav"
-                    measured_snr_db = write_noisy_audio(
-                        audio["bytes"],
-                        noisy_path,
-                        snr_db=snr_db,
-                        seed=condition_seed,
-                    )
-                    noisy_started = time.perf_counter()
-                    noisy_segments = transcribe_with_tinyasr(
-                        noisy_path,
-                        language=language,
-                        asr_model=args.asr_model,
-                        vad_model=args.vad_model,
-                        worker=args.worker,
-                        beam_size=args.beam_size,
-                        threads=args.threads,
-                    )
-                    noisy_elapsed_seconds = time.perf_counter() - noisy_started
+                for condition in item["noise_inputs"]:
+                    snr_db = condition["snr_db"]
+                    if batch_result is None:
+                        noisy_started = time.perf_counter()
+                        noisy_segments = transcribe_with_tinyasr(
+                            condition["path"],
+                            language=language,
+                            asr_model=args.asr_model,
+                            vad_model=args.vad_model,
+                            worker=args.worker,
+                            beam_size=args.beam_size,
+                            threads=args.threads,
+                        )
+                        noisy_elapsed_seconds = time.perf_counter() - noisy_started
+                    else:
+                        noisy_segments = batch_result.segments[batch_index]
+                        noisy_elapsed_seconds = batch_result.inference_seconds[
+                            batch_index
+                        ]
+                    batch_index += 1
                     noisy_inference_seconds[snr_db] += noisy_elapsed_seconds
                     noisy_hypothesis = normalize(
                         " ".join(str(segment["text"]) for segment in noisy_segments)
@@ -537,8 +609,8 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                     noisy_score = score_text(reference, noisy_hypothesis)
                     add_scores(noisy_totals[snr_db], noisy_score)
                     example["noise_conditions"][f"{snr_db:g}db"] = {
-                        "seed": condition_seed,
-                        "measured_snr_db": measured_snr_db,
+                        "seed": condition["seed"],
+                        "measured_snr_db": condition["measured_snr_db"],
                         "tinyasr": noisy_score,
                         "tinyasr_inference_seconds": round(noisy_elapsed_seconds, 6),
                         "latency_ratio_vs_clean": round(
@@ -550,7 +622,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
             if whisper_model is not None:
                 whisper_started = time.perf_counter()
                 whisper_segments, _ = whisper_model.transcribe(
-                    str(audio_path),
+                    str(item["audio_path"]),
                     language=language,
                     beam_size=args.whisper_beam_size,
                     best_of=args.whisper_best_of,
@@ -572,7 +644,7 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
             audio_seconds += recording_audio_seconds
             examples.append(example)
             print(
-                f"[{len(examples):03d}/{args.limit:03d}] id={row.get('id')} "
+                f"[{len(examples):03d}/{args.limit:03d}] id={item['id']} "
                 f"TinyASR={tinyasr_score['word_errors']}/{tinyasr_score['reference_words']}"
                 + (
                     f" Whisper={example['faster_whisper_base']['word_errors']}/"
@@ -599,6 +671,17 @@ def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "sample_count": len(examples),
         "normalization_version": NORMALIZATION_VERSION,
         "tinyasr_source_revision": tinyasr_source_revision,
+        "tinyasr_worker_mode": args.worker_mode,
+        "tinyasr_worker_model_load_seconds": (
+            round(worker_model_load_seconds, 6)
+            if worker_model_load_seconds is not None
+            else None
+        ),
+        "tinyasr_worker_process_seconds": (
+            round(worker_process_seconds, 6)
+            if worker_process_seconds is not None
+            else None
+        ),
         "examples": examples,
         **format_metrics(tinyasr_totals),
         "elapsed_seconds": round(elapsed, 3),

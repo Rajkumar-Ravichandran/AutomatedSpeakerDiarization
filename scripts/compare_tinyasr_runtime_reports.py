@@ -207,6 +207,8 @@ def compare_reports(
         if not re.fullmatch(r"[0-9a-f]{40}", revision):
             raise ValueError("TinyASR source revisions must be full commit IDs")
     timings: list[float] = []
+    worker_modes: list[str] = []
+    total_worker_times: list[float] = []
     for timing in (
         baseline.get("tinyasr_inference_seconds"),
         candidate.get("tinyasr_inference_seconds"),
@@ -219,6 +221,27 @@ def compare_reports(
         ):
             raise ValueError("reports must contain finite non-negative inference times")
         timings.append(float(timing))
+    for report in (baseline, candidate):
+        mode = report.get("tinyasr_worker_mode", "per-recording")
+        if mode not in ("per-recording", "persistent"):
+            raise ValueError("worker mode must be per-recording or persistent")
+        worker_modes.append(mode)
+        total = (
+            report.get("tinyasr_worker_process_seconds")
+            if mode == "persistent"
+            else report.get("tinyasr_inference_seconds")
+        )
+        if (
+            isinstance(total, bool)
+            or not isinstance(total, (int, float))
+            or not math.isfinite(total)
+            or total < 0
+        ):
+            raise ValueError(
+                f"{mode} reports need a finite non-negative total worker time"
+            )
+        total_worker_times.append(float(total))
+    worker_time_delta = total_worker_times[1] - total_worker_times[0]
     return {
         "dataset": baseline["dataset"],
         "dataset_revision": baseline["dataset_revision"],
@@ -257,6 +280,16 @@ def compare_reports(
         "recordings_character_errors_equal": char_tied,
         "baseline_inference_seconds": timings[0],
         "candidate_inference_seconds": timings[1],
+        "baseline_worker_mode": worker_modes[0],
+        "candidate_worker_mode": worker_modes[1],
+        "baseline_total_worker_seconds": total_worker_times[0],
+        "candidate_total_worker_seconds": total_worker_times[1],
+        "candidate_minus_baseline_worker_seconds": worker_time_delta,
+        "candidate_worker_time_change_percent": (
+            worker_time_delta / total_worker_times[0] * 100
+            if total_worker_times[0] > 0
+            else None
+        ),
         "bootstrap_replicates": bootstrap_replicates,
         "seed": seed,
         "interval_method": (
@@ -266,7 +299,7 @@ def compare_reports(
         "limits": [
             "The sample contains read speech from one locale and one test split.",
             "Sentence IDs are the resampling clusters. The source reports do not retain speaker IDs, so intervals do not adjust for a speaker appearing under different sentence IDs.",
-            "Timing fields describe one run per report and do not establish a speed difference.",
+            "Timing fields describe one run per report. Total worker time uses the sum of per-recording calls for the per-recording mode and the full persistent worker process time for persistent mode; it does not establish a general speed difference.",
             "The result does not establish performance on spontaneous speech, noise, overlap, or other devices.",
         ],
     }
@@ -275,6 +308,10 @@ def compare_reports(
 def render_markdown(report: dict[str, Any]) -> str:
     wer_low, wer_high = report["wer_difference_ci_95_percentage_points"]
     cer_low, cer_high = report["cer_difference_ci_95_percentage_points"]
+    worker_percent = report["candidate_worker_time_change_percent"]
+    worker_percent_text = (
+        "not available" if worker_percent is None else f"{worker_percent:+.1f}%"
+    )
     lines = [
         "# TinyASR runtime revision comparison",
         "",
@@ -294,7 +331,9 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- Language: `{report['tinyasr_language']}`; beam: {report['beam_size']}; threads: {report['threads']}; Python: {report['python_version']}; platform: {report['platform']}.",
         f"- WER row changes: {report['recordings_word_errors_lower']} lower, {report['recordings_word_errors_higher']} higher, {report['recordings_word_errors_equal']} equal.",
         f"- CER row changes: {report['recordings_character_errors_lower']} lower, {report['recordings_character_errors_higher']} higher, {report['recordings_character_errors_equal']} equal.",
-        f"- One-run inference times: {report['baseline_inference_seconds']:.3f}s baseline, {report['candidate_inference_seconds']:.3f}s candidate. These times do not establish a speed difference.",
+        f"- Mode-specific inference totals: {report['baseline_inference_seconds']:.3f}s baseline, {report['candidate_inference_seconds']:.3f}s candidate. These fields have different scopes across worker modes and are not a direct comparison.",
+        f"- Worker modes: `{report['baseline_worker_mode']}` baseline, `{report['candidate_worker_mode']}` candidate.",
+        f"- Total worker time: {report['baseline_total_worker_seconds']:.3f}s baseline, {report['candidate_total_worker_seconds']:.3f}s candidate; change {report['candidate_minus_baseline_worker_seconds']:+.3f}s ({worker_percent_text}). This is one matched run, not a general speed claim.",
         "",
         "## Method and limits",
         "",
@@ -306,14 +345,13 @@ def render_markdown(report: dict[str, Any]) -> str:
         "",
         "## Reproduce",
         "",
-        "The paired inputs are [`baseline report`](tinyasr-streaming-fleurs-en-us-50-runtime-c2e03f-2027-01-01.json) and [`candidate report`](tinyasr-streaming-fleurs-en-us-50-runtime-82df8a-2027-01-01.json). Run from the repository root:",
+        "Run the comparison from the repository root with the two report paths:",
         "",
         "```bash",
         ".venv/bin/python -m scripts.compare_tinyasr_runtime_reports \\",
-        "  docs/verification/tinyasr-streaming-fleurs-en-us-50-runtime-c2e03f-2027-01-01.json \\",
-        "  docs/verification/tinyasr-streaming-fleurs-en-us-50-runtime-82df8a-2027-01-01.json \\",
-        "  --output docs/verification/tinyasr-runtime-revision-comparison-2027-01-01.json \\",
-        "  --markdown-output docs/verification/tinyasr-runtime-revision-comparison-2027-01-01.md",
+        "  BASELINE_REPORT.json CANDIDATE_REPORT.json \\",
+        "  --output COMPARISON.json \\",
+        "  --markdown-output COMPARISON.md",
         "```",
         "",
     ]
