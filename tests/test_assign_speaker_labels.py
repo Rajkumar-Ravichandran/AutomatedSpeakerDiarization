@@ -112,6 +112,7 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
                         "--backend", "tinyasr",
                         "--tinyasr-model", "model.tzf",
                         "--tinyasr-vad", "vad.onnx",
+                        "--tinyasr-timeout-seconds", "5400",
                         "--tinyasr-context-file", str(context),
                         "--output", str(output),
                     ],
@@ -125,6 +126,7 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["transcription_backend"], "tinyasr")
         self.assertEqual(run.call_args.kwargs["tinyasr_model_path"], "model.tzf")
         self.assertEqual(run.call_args.kwargs["tinyasr_vad_path"], "vad.onnx")
+        self.assertEqual(run.call_args.kwargs["tinyasr_timeout_seconds"], 5400)
         self.assertEqual(
             run.call_args.kwargs["tinyasr_context_phrases"],
             ["Ada Lovelace", "OpenTelemetry"],
@@ -222,6 +224,7 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
                 tinyasr_language_id_path="lid.bin",
                 tinyasr_worker="worker",
                 tinyasr_threads=4,
+                tinyasr_timeout_seconds=7200,
             )
 
         self.assertEqual(result[0]["text"], "local result")
@@ -239,6 +242,7 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
                         "beam_size": 4,
                         "threads": 4,
                         "context_phrases": (),
+                        "timeout_seconds": 7200,
                     },
                 )
             ],

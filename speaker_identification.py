@@ -73,6 +73,7 @@ def transcribe_audio(
     tinyasr_worker=None,
     tinyasr_threads=1,
     tinyasr_context_phrases=(),
+    tinyasr_timeout_seconds=1800,
 ):
     """Transcribe audio with Whisper or the optional local TinyASR backend."""
     if backend == "tinyasr":
@@ -93,6 +94,7 @@ def transcribe_audio(
             beam_size=beam_size,
             threads=tinyasr_threads,
             context_phrases=tinyasr_context_phrases,
+            timeout_seconds=tinyasr_timeout_seconds,
         )
     elif backend == "whisper":
         if tinyasr_context_phrases:
@@ -330,6 +332,7 @@ def run_pipeline(
     tinyasr_worker=None,
     tinyasr_threads=1,
     tinyasr_context_phrases=(),
+    tinyasr_timeout_seconds=1800,
 ):
     """Run the complete speaker diarization and identification pipeline."""
     validate_cluster_count(n_clusters)
@@ -351,6 +354,7 @@ def run_pipeline(
         tinyasr_worker=tinyasr_worker,
         tinyasr_threads=tinyasr_threads,
         tinyasr_context_phrases=tinyasr_context_phrases,
+        tinyasr_timeout_seconds=tinyasr_timeout_seconds,
     )
 
     # Step 2: Compute segment embeddings
@@ -429,6 +433,12 @@ def main():
     parser.add_argument("--tinyasr-worker", help="Path to a built tinyasr-worker executable.")
     parser.add_argument("--tinyasr-threads", type=int, default=1, help="TinyASR worker threads (1 to 32).")
     parser.add_argument(
+        "--tinyasr-timeout-seconds",
+        type=float,
+        default=1800,
+        help="Maximum TinyASR worker time in seconds (default: 1800).",
+    )
+    parser.add_argument(
         "--tinyasr-context-file",
         help="Optional JSON array of up to 64 local vocabulary phrases for TinyASR.",
     )
@@ -483,6 +493,7 @@ def main():
         tinyasr_worker=args.tinyasr_worker,
         tinyasr_threads=args.tinyasr_threads,
         tinyasr_context_phrases=context_phrases,
+        tinyasr_timeout_seconds=args.tinyasr_timeout_seconds,
     )
     result.to_csv(args.output, index=False)
     print(f"Saved {segment_count} transcript segments to {args.output}")
