@@ -89,6 +89,28 @@ class AssignSpeakerLabelsTests(unittest.TestCase):
         self.assertIn("--audio", result.stdout)
         self.assertIn("--speaker-ref", result.stdout)
 
+    def test_cli_rejects_nonpositive_or_nonfinite_tinyasr_timeout_during_parsing(self):
+        for timeout in ("0", "-1", "nan", "inf"):
+            with self.subTest(timeout=timeout), patch.object(
+                sys,
+                "argv",
+                [
+                    "speaker_identification.py",
+                    "--audio",
+                    "meeting.wav",
+                    "--backend",
+                    "tinyasr",
+                    "--tinyasr-model",
+                    "model.tzf",
+                    "--tinyasr-vad",
+                    "vad.onnx",
+                    "--tinyasr-timeout-seconds",
+                    timeout,
+                ],
+            ), self.assertRaises(SystemExit) as raised:
+                self.pipeline.main()
+            self.assertEqual(raised.exception.code, 2)
+
     def test_cli_runs_one_local_tinyasr_recording_and_writes_csv(self):
         with tempfile.TemporaryDirectory() as directory:
             audio = Path(directory) / "meeting.wav"

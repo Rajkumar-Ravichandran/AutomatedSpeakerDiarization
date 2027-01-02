@@ -14,6 +14,7 @@
 
 # Step 1: Import necessary modules
 import argparse
+import math
 import traceback
 from datetime import timedelta
 from pathlib import Path
@@ -25,6 +26,17 @@ from diarization_utils import (
     validate_known_speaker_embeddings,
     validate_similarity_threshold,
 )
+
+
+def positive_finite_seconds(value):
+    """Parse a positive, finite timeout for command-line use."""
+    try:
+        seconds = float(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("must be a number of seconds") from error
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise argparse.ArgumentTypeError("must be a finite number greater than zero")
+    return seconds
 
 
 def load_pipeline_dependencies():
@@ -434,7 +446,7 @@ def main():
     parser.add_argument("--tinyasr-threads", type=int, default=1, help="TinyASR worker threads (1 to 32).")
     parser.add_argument(
         "--tinyasr-timeout-seconds",
-        type=float,
+        type=positive_finite_seconds,
         default=1800,
         help="Maximum TinyASR worker time in seconds (default: 1800).",
     )
