@@ -132,6 +132,8 @@ python -m pip install -r requirements-dev.txt
 
 The pipeline can use TinyASR instead of faster-whisper for on-device transcription. It needs no speech API key. Audio stays on the local device during recognition. The installer supports all 38 verified model packs from the pinned asset revision below. It downloads only the selected pack. Use a language code from the table below. Automatic language detection checks the languages in the selected pack; the default pack has four.
 
+The diarization command allows up to 1,800 seconds for TinyASR by default. For long recordings, set `--tinyasr-timeout-seconds` to a larger positive value. The timeout applies to the ASR worker, including model load and audio processing.
+
 | Pack ID | Language codes accepted by TinyASR |
 | --- | --- |
 | `am` | `am` |

@@ -4,6 +4,7 @@ This file records notable project changes by implementation date.
 
 ## 2027-01-02
 
+- Make the TinyASR worker timeout configurable in the diarization API and CLI, so long recordings can use a suitable limit. Keep the existing 30-minute default.
 - Added per-recording and median noisy-to-clean TinyASR latency ratios to the controlled-noise evaluation. The ratios use paired clean and noisy calls and remain descriptive because each call includes worker startup and model loading.
 
 ## 2027-01-01
